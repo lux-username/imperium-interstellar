@@ -32,7 +32,7 @@ const dutyAt = (g, dst, home) => DUTY * (dst.mother >= 0 && dst.pol !== g.worlds
 const shut = (g, w, home) => w.block >= 0 && w.block !== g.worlds[home].pol;   // a blockaded world takes only the blockader's ships
 
 // ---------- before the markets clear: land cargo, decide loads, put money down ----------
-// a house keeps a working purse: a quarter-year of what it lays out, and never less than a fiftieth of what its ships cost
+// a house keeps a working purse: a quarter-year of what it lays out, or two months of the cargoes it would carry if it had the money, and never less than a fiftieth of what its ships cost
 const purse = m => Math.max(6 * m.out, 0.02 * m.bv);
 export function tradeBids(g) {
   const W = g.worlds;
@@ -87,13 +87,14 @@ export function tradeBids(g) {
         const src = dir ? wb : wa, dst = dir ? wa : wb, f = leg.f[dir], b = leg.bid[dir], cargo = leg.cargo[dir], hold = leg.hold[dir], sell = leg.sell[dir];
         for (const c of CARGO) {
           const q = cargo[c] + hold[c]; sell[c] = q; cargo[c] = 0;
-          if (q > 0) { leg.cb[dir][c] = src.pe[c] + leg.oh; offerFree(dst, c, q, leg.cb[dir][c]); }   // not sold below what the next load would cost landed
+          // a landed cargo is first asked at what the next load would cost landed; what stands unsold from the fortnight before is marked down a tenth each fortnight until it goes
+          if (q > 0) { const landed = src.pe[c] + leg.oh; leg.cb[dir][c] = hold[c] > 0 && leg.cb[dir][c] > 0 ? Math.min(landed, 0.9 * leg.cb[dir][c]) : landed; offerFree(dst, c, q, leg.cb[dir][c]); } else leg.cb[dir][c] = 0;
           const tons = f[c] * pf, money = tons * src.pe[c]; b[c] = money;
-          if (money > 0) { src.bid[c] += money; src.want[c] += tons; }
+          if (money > 0) { src.bid[c] += money; src.want[c] += tons; }   // cargo is bought at the market: the house lays down what the load cost last time and takes what that buys
         }
       }
       // fuel for the next two fortnights of jumping, and port hands at both ends; a house will not pay more for fuel than the rest of the run costs it, nor more to have a ton handled than to carry it
-      const fn = FUEL_PER_JUMP * leg.d * leg.hull, fw = W[leg.fat]; leg.fbid = Math.max(0, 2 * fn - leg.tank) * Math.min(fw.pe[FUL], leg.run * leg.pay / (FUEL_PER_JUMP * leg.d)); side += leg.fbid;
+      const fn = FUEL_PER_JUMP * leg.d * leg.hull, fw = W[leg.fat]; leg.flim = leg.run * leg.pay / (FUEL_PER_JUMP * leg.d); leg.fbid = Math.max(0, 2 * fn - leg.tank) * Math.min(fw.pe[FUL], leg.flim); side += leg.fbid;
       const tons = leg.w[0] + leg.w[1] + leg.px[0] + leg.px[1];
       for (let e = 0; e < 2; e++) { const pw = e ? wb : wa; leg.pn[e] = tons; if (pw.seen[PRT] <= 0.5 && tons > 0 && pw.pe[PRT] < leg.run) { pw.pe[PRT] = leg.run; pw.pl[PRT] = leg.run; }   // where no port hands are to be had, the house makes known what it would pay
         leg.pb[e] = tons * Math.min(pw.pe[PRT], leg.run); side += leg.pb[e]; pw.portWant += tons; }
