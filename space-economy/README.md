@@ -72,7 +72,7 @@ Sources for the checked lines: Reserve Bank of Australia conference paper on ste
 
 ## What is known to be weak
 
-- About one colony in twenty still fails and is abandoned (23 of 500 across thirty 300-year histories). Most of the failures are airless worlds whose air works stops: in the first years ships bring too little of what it runs on, and prices there go wild.
+- About one colony in fifteen still fails and is abandoned (37 of 486 across thirty 300-year histories; the count moves between about 25 and 35 from one build to the next without the rules changing in any way that should matter, so small differences mean nothing). Most of the failures are airless worlds whose air works stops: in the first years ships bring too little of what it runs on, and prices there go wild.
 - Every home world fills up until families stop growing, which the rules put at seven tenths of ordinary comforts met (an invented number). After 300 years home worlds hold 13 to 30 billion, meet about half to seven tenths of their comforts, and nobody is out of work. Wages and prices both fall to a fraction of where they began, because the money stock is fixed while the people multiply.
 - Prices are calm on home worlds (a typical fortnight moves food 1%, manufactures a few per cent) and livelier at colonies: on a colony of under ten million a typical fortnight moves food and manufactures by an eighth to a sixth, and machinery by a fifth, because cargoes land in lumps.
 - Trade still swings: the quadrant's cargo moves 11 to 21% from one year to the next, mostly heavy goods for new plant, which owners order in waves as returns cross what they ask. Merchant fleets run about seven tenths in use. A plant fund is laid out over half a year (an invented number).
