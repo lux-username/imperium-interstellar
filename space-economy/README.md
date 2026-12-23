@@ -51,7 +51,7 @@ Numbers Lukas set or accepted: home worlds start up to 1.5 times as crowded as t
 
 ### Output per worker, against the world we know
 
-Tons a worker makes in a year. Seven lines were checked against published figures in December 2026; for farms, wells and waterworks no usable published figure was found, and those are round numbers from memory.
+Tons a worker makes in a year. All ten lines were checked against published figures in December 2026. Where a source gives man-hours, barrels or vehicles, the conversion to tons a worker-year is ours (1,800 to 2,000 hours a year, 0.136 tons a barrel, a ton and a half a vehicle).
 
 | Line of work | Here | Comparison | Checked |
 |---|---|---|---|
@@ -59,16 +59,16 @@ Tons a worker makes in a year. Seven lines were checked against published figure
 | Ore mines | 4,000 | open-pit iron ore about 2 tons a man-hour in the 1930s, some 4,000 a year; modern pits are well above that | yes |
 | Shipyards | 20 | a new yard needs 100 to 150 man-hours a compensated gross ton, about 12 to 18 tons a worker-year; the best yards approach 10 man-hours, about 180 | yes |
 | Port | 6,000 | seaports average about 62,000 to 65,000 tons an employee (UN port scorecard, 2015 to 2020). Ours is a tenth of that on purpose: the cargo is also lifted to and from orbit | yes |
-| Farms | 60 | a few tons on smallholdings; several hundred on mechanised grain farms | from memory |
+| Farms | 60 | large American grain farms need about 2 hours of labour an acre and cereals yield about 8 tons a hectare there, some thousands of tons a worker-year; the world's cereal yield averages 3.4 tons a hectare and a smallholder works a hectare or two, a few tons. Ours sits between | yes |
 | Hydroponics | 15 | Dutch greenhouse tomatoes reached 20 kg a man-hour by 1968, some 36 tons a worker-year; ours grows staple food, not tomatoes | yes |
-| Wells and refineries | 800 | oil and gas, some thousands | from memory |
-| Waterworks | 80,000 | water utilities, around a hundred thousand | from memory |
+| Wells and refineries | 800 | the largest national oil company produces about 146 barrels a day an employee, some 7,000 tons a year, the top of the range; ours is a ninth of that | yes |
+| Waterworks | 80,000 | London's water company supplies 2.6 billion litres a day with about 9,000 staff: about 105,000 tons an employee | yes |
 | Machine works | 25 | car makers turn out 7 to 15 vehicles an employee across a whole national industry, and 60 to 165 at a single assembly plant: roughly 10 to 250 tons | yes |
 | Water a person uses | 20 a year | 50 litres a day (18 tons a year) is the basic-needs benchmark; rich countries use 115 to 340 litres a day (42 to 124 tons) | yes |
 
 Rare metals, radioactives, crystals, spices, medicine and electronics are small-tonnage, high-labour goods by design (1.5 to 15 tons a worker), so that they are worth carrying between stars.
 
-Sources for the checked lines: Reserve Bank of Australia conference paper on steel productivity (1995); an S&P Global note on Chinese steel employment (2016); United States Minerals Yearbooks of the 1930s; a maritime-strategy textbook chapter on shipyard productivity; the United Nations port performance scorecard newsletters for 2020 and 2021; an International Society for Horticultural Science article on Dutch greenhouse labour; European car-plant productivity surveys; national and European Environment Agency household water statistics.
+Sources for the checked lines: Reserve Bank of Australia conference paper on steel productivity (1995); an S&P Global note on Chinese steel employment (2016); United States Minerals Yearbooks of the 1930s; a maritime-strategy textbook chapter on shipyard productivity; the United Nations port performance scorecard newsletters for 2020 and 2021; an International Society for Horticultural Science article on Dutch greenhouse labour; European car-plant productivity surveys; national and European Environment Agency household water statistics; university farm-management labour standards and world cereal yield statistics; a national oil company's annual and sustainability reports for 2023; a water company's sustainability report.
 
 ## What is known to be weak
 
