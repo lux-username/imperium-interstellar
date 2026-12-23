@@ -10,7 +10,7 @@ const MAKERS = Array.from({ length: G }, (_, g) => SECT.map((s, i) => (s.o === g
 const newFlow = () => ({ wage: 0, div: 0, tax: 0, build: 0, top: 0, repl: 0, sales: 0 });
 
 export const newHH = () => ({ m: 0, bid: new Float64Array(G), n: 1, c: 1 });
-export const newFirm = () => ({ cash: 0, K: 0, L: 0, wage: 0, out: 0, inp: new Float64Array(G), bid: new Float64Array(G), inv: 0, bv: 0, kit: [0, 0], kbid: [0, 0], klim: [0, 0], blim: new Float64Array(G),
+export const newFirm = () => ({ cash: 0, K: 0, L: 0, wage: 0, out: 0, inp: new Float64Array(G), bid: new Float64Array(G), inv: 0, bv: 0, kit: [0, 0], kbid: [0, 0], klim: [0, 0], blim: new Float64Array(G), pc: new Float64Array(G),
   hh: newHH(), sal: 0, rr: 0, spent: 0, paid: 0, Ld: 0, avp: 0, V: 0, r: -1, y: 0, va: 0, q: 0, acct: null });
 
 // Make a world able to hold an economy (no people yet).
@@ -45,7 +45,8 @@ export function plan(w) {
   for (let s = 0; s < NS; s++) {
     if (s === CREW) continue;
     const sec = SECT[s], f = w.f[s]; let cin = 0;
-    for (const [g, a] of sec.ins) cin += a * pe[g];
+    // materials are reckoned at what the firm paid for those it holds, and at the price it has come to expect for what it must still buy
+    for (const [g, a] of sec.ins) cin += a * (f.inp[g] > 0 && f.pc[g] > 0 ? f.pc[g] : pe[g]);
     const va = pe[sec.o] - cin, eff = sec.scale ? Math.min(1, (Math.max(f.L, 100) / sec.scale) ** SCALE_EXP) : 1;
     const y = sec.prod * eff * DT, kitP = sec.kit[0] * pe[MAC] + sec.kit[1] * pe[HVY], wref = f.L > 0 ? f.wage : w.wbar;
     f.y = y; f.va = va; f.cin = cin; let mp;
@@ -271,7 +272,7 @@ export function clear(w) {
   }
   for (let s = 0; s < NS; s++) {
     const f = F[s], sec = SECT[s]; hhSettle(w, f.hh, f.L / PART); if (s === CREW) continue;
-    f.spent = 0; for (const [g] of sec.ins) if (f.bid[g] > 0 && tr[g]) { const pay = f.bid[g] * gotShare(w, g, f.blim[g]); f.inp[g] += pay / p[g]; f.cash -= pay; f.spent += pay; }
+    f.spent = 0; for (const [g] of sec.ins) if (f.bid[g] > 0 && tr[g]) { const pay = f.bid[g] * gotShare(w, g, f.blim[g]), q = pay / p[g]; if (q > 0) f.pc[g] = ((f.pc[g] > 0 ? f.pc[g] : p[g]) * f.inp[g] + pay) / (f.inp[g] + q); f.inp[g] += q; f.cash -= pay; f.spent += pay; }
     if (f.kbid[0] > 0 && tr[MAC]) { const pay = f.kbid[0] * gotShare(w, MAC, f.klim[0]); f.kit[0] += pay / p[MAC]; f.inv -= pay; f.bv += pay; }
     if (f.kbid[1] > 0 && tr[HVY]) { const pay = f.kbid[1] * gotShare(w, HVY, f.klim[1]); f.kit[1] += pay / p[HVY]; f.inv -= pay; f.bv += pay; }
     if (f.inv < 0) f.inv = 0; if (f.cash < 0) f.cash = 0;
@@ -396,7 +397,7 @@ export function seedEconomy(w, pop, moneyPerHead, extra) {
     const f = w.f[s], sec = SECT[s]; if (skip(s) || L[s] <= 0) continue; let c = 0; for (const [g, a] of sec.ins) c += a * pe[g];
     const y = sec.prod * eff(s) * DT;
     f.L = L[s]; f.K = L[s] * kOf(s); f.wage = 1; f.hh.m = (1 - TAX) * L[s] / SPEND; f.y = y; f.cin = c;
-    for (const [g, a] of sec.ins) f.inp[g] = a * q[s] * STOCK_TICKS;
+    for (const [g, a] of sec.ins) { f.inp[g] = a * q[s] * STOCK_TICKS; f.pc[g] = pe[g]; }
     f.out = sec.o === SVC || sec.o === PRT ? q[s] : q[s] / RELEASE; f.q = q[s]; f.sal = q[s]; f.rr = RHO;
     f.cash = WORK_CAP * (L[s] + c * q[s]); f.bv = f.K * kitP[s]; f.inv = DEPREC * DT * f.bv; T += f.hh.m + f.cash + f.inv;
   }

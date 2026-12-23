@@ -106,13 +106,20 @@ function kitFor(g, cw, mw, n) {
     lines.push([cw.nat.land > 0 ? "FARM" : "HYD", 0.08], ["LIFE", lsShare], ["WATR", 0.02], ["BASM", 0.05], ["SERV", 0.15], ["PORT", 0.005]);
     if (staple) lines.push([staple, Math.max(0.1, 0.69 - lsShare)]);
   }
-  if (staple && cw.lsNeed <= 0) lines.push([staple, 0.1]);
+  // no state digs more than it can sell: the staple's works are planned for at most a quarter of what the mother world buys of it in a year.
+  // Where the air is free the rest of the settlers start on plots; where it is not, the whole expedition is cut to the size of its market.
+  let nMax = Infinity;
+  if (staple) {
+    const sec = SECT[si[staple]], capH = 0.25 * (mw.dem[sec.o] / Math.max(mw.pe[sec.o], 1e-9)) / (sec.prod * DT);
+    if (cw.lsNeed <= 0) lines.push([staple, Math.min(0.1, capH / workers)]);
+    else nMax = capH / (lines[lines.length - 1][1] * PART);
+  }
   const need = new Float64Array(G);
   for (const [id, sh] of lines) { const s = SECT[si[id]]; need[MAC] += s.kit[0] * sh * workers; need[HVY] += s.kit[1] * sh * workers; }
   need[FOOD] = n * (NEED.FOOD + COMFORT.FOOD); need[BAS] = n * (NEED.BAS + COMFORT.BAS); // where air must be made, the life-support works go out with a year of their materials
   const lsIn = new Float64Array(G);
   if (cw.lsNeed > 0) for (const [k, a] of SECT[si.LIFE].ins) { lsIn[k] = a * n * cw.lsNeed; need[k] += lsIn[k]; }
-  return { lines, need, staple, lsIn };
+  return { lines, need, staple, lsIn, nMax };
 }
 // what a deposit or a stretch of land is worth to the mother world: what it could yield at home prices, but no more than a fifth of what home spends on that good in a year
 function worth(g, mw, cw, s, nat) {
@@ -133,7 +140,7 @@ function pickTarget(g, w) {
     for (const [id, nat] of STAPLES) v += worth(g, w, c, SECT[si[id]], nat);
     v *= (0.5 + g.rng()) / (d * (1 + 10 * c.lsNeed) * (1 + 3 * (c.failed || 0)));   // a world where air must be made is worth less, and so is one where settlements have already died
     // and no expedition is planned that the ships there are could not carry
-    if (v > bs && 0.8 * w.mer.H / hullPerHead(kitFor(g, c, w, COLONY_MAX), COLONY_MAX, d) >= COLONY_MIN) { bs = v; best = c; }
+    if (v > bs) { const k0 = kitFor(g, c, w, COLONY_MAX); if (Math.min(k0.nMax, 0.8 * w.mer.H / hullPerHead(k0, COLONY_MAX, d)) >= COLONY_MIN) { bs = v; best = c; } }
   }
   return best;
 }
@@ -146,14 +153,15 @@ function plantColony(g, mw, cw, n, kit, scale) {
   // the settlers and their purses leave the mother's workless; the state sends money with them for the first owners and the colony's chest
   const pm = mw.pool.hh.m * n / mw.pool.N; mw.pool.N -= n; mw.pool.hh.m -= pm;
   cw.pool.N = n * (1 - OWN_SHARE); cw.own.N = n * OWN_SHARE; cw.pool.hh.m = pm * (1 - OWN_SHARE); cw.own.hh.m = pm * OWN_SHARE;
-  let grant = Math.min(0.2 * mw.st.cash, n * perHead * 2); mw.st.cash -= grant;
-  // the settlers land as the hands of the lines they came to work, and each line starts with a season's wages out of the state's grant (no more than half of it)
-  let bill = 0; for (const [id] of kit.lines) bill += cw.f[si[id]].K * mw.wbar * 6;
+  // the state sends money with them: about two years of the colony's wages, half of it for the lines' first season, the rest for the first owners and the colony's chest
+  let grant = Math.min(0.2 * mw.st.cash, Math.max(n * perHead * 2, n * PART * mw.wbar * TPY * 2)); mw.st.cash -= grant;
+  // the settlers land as the hands of the lines they came to work, and each line starts with half a year's wages out of the state's grant (no more than half of it)
+  let bill = 0; for (const [id] of kit.lines) bill += cw.f[si[id]].K * mw.wbar * 13;
   const kw = bill > 0 ? Math.min(1, 0.5 * grant / bill) : 0;
   for (const [id] of kit.lines) {
     const f = cw.f[si[id]], sec = SECT[si[id]], L = Math.min(f.K, cw.pool.N * PART), mv = cw.pool.hh.m * (L / PART) / cw.pool.N;
     cw.pool.hh.m -= mv; f.hh.m += mv; cw.pool.N -= L / PART; f.L = L; f.Ld = L;
-    f.cash += f.K * mw.wbar * 6 * kw; grant -= f.K * mw.wbar * 6 * kw;
+    f.cash += f.K * mw.wbar * 13 * kw; grant -= f.K * mw.wbar * 13 * kw;
     const q = sec.prod * DT * (sec.scale ? Math.min(1, (Math.max(L, 100) / sec.scale) ** SCALE_EXP) : 1) * L; f.sal = q; f.q = q;   // and reckons on selling what it makes until the market says otherwise
   }
   cw.own.hh.m += 0.5 * grant; cw.st.cash += 0.5 * grant;
@@ -161,7 +169,7 @@ function plantColony(g, mw, cw, n, kit, scale) {
   if (cw.lsNeed > 0) {
     // air is sold from the first day at what it costs to make there
     const ls = SECT[si.LIFE], lf = cw.f[si.LIFE]; let cin = 0;
-    for (const [k, a] of ls.ins) { lf.inp[k] = kit.lsIn[k] * scale; cin += a * cw.pe[k]; }
+    for (const [k, a] of ls.ins) { lf.inp[k] = kit.lsIn[k] * scale; lf.pc[k] = mw.pe[k]; cin += a * cw.pe[k]; }
     const eff = Math.min(1, (Math.max(lf.L, 100) / ls.scale) ** SCALE_EXP), p = 1.3 * (cin + mw.wbar / (ls.prod * eff * DT)); cw.pe[LS] = p; cw.pl[LS] = p; cw.p[LS] = p;
     // the works is run in on the voyage: it lands with two months of air in its tanks, made from its own stores
     let q0 = 4 * lf.q; for (const [k, a] of ls.ins) q0 = Math.min(q0, lf.inp[k] / a);
@@ -183,7 +191,7 @@ function colonise(g, w) {
     if (w.pop < COLONY_POP || g.t < w.colWait || m.H <= 0) return;
     const c = pickTarget(g, w); if (!c) { w.colWait = g.t + 5 * TPY; return; }
     // the expedition is planned for as many settlers as the ships can carry with their kit
-    const d0 = g.map.D[w.i * g.worlds.length + c.i], n0 = Math.min(COLONY_MAX, 0.8 * m.H / hullPerHead(kitFor(g, c, w, COLONY_MAX), COLONY_MAX, d0));
+    const d0 = g.map.D[w.i * g.worlds.length + c.i], k0 = kitFor(g, c, w, COLONY_MAX), n0 = Math.min(COLONY_MAX, k0.nMax, 0.8 * m.H / hullPerHead(k0, COLONY_MAX, d0));
     const kit = kitFor(g, c, w, n0); c.claimed = true;
     w.col = { target: c.i, kit, need: kit.need, have: new Float64Array(G), since: g.t, n: n0 };
     return;

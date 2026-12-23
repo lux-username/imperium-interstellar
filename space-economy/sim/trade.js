@@ -34,6 +34,7 @@ const shut = (g, w, home) => w.block >= 0 && w.block !== g.worlds[home].pol;   /
 // ---------- before the markets clear: land cargo, decide loads, put money down ----------
 // a house keeps a working purse: a quarter-year of what it lays out, or two months of the cargoes it would carry if it had the money, and never less than a fiftieth of what its ships cost
 const purse = m => Math.max(6 * m.out, 0.02 * m.bv);
+const ROOM = new Float64Array(G);
 export function tradeBids(g) {
   const W = g.worlds;
   for (const a of g.open) { const w = W[a]; w.imp.fill(0); w.exp.fill(0); w.pwant = 0; }
@@ -62,9 +63,16 @@ export function tradeBids(g) {
           else if (mg > 0.1 && Hfree > 0 && hold[k] <= 0) v = FLOW_SEED * leg.pay * Hfree / (2 * m.legs.length) * Math.min(1, mg);
           if (v > vmax) v = vmax;
           if (mg > best) best = mg;
+          ROOM[k] = mg > 0.1 && hold[k] <= 2 * v ? vmax - v : 0;
           f[k] = v; sum += v * hf;   // hull is wanted for what the ports can really load
         }
-        leg.px[dir] = closed ? 0 : leg.pw[dir] * BERTH; leg.w[dir] = sum;
+        leg.px[dir] = closed ? 0 : leg.pw[dir] * BERTH;
+        // ships that sail whether full or not (the state pays for them) are filled with whatever pays, as far as there is room and cargo
+        if (leg.sub > 0 && g.t < leg.subUntil && !closed) {
+          const space = leg.sub * leg.pay / 2 - sum - leg.px[dir]; let room = 0; for (const k of CARGO) room += ROOM[k] * hf;
+          if (space > 0 && room > 0) { const sh = Math.min(1, space / room); for (const k of CARGO) if (ROOM[k] > 0) { f[k] += ROOM[k] * sh; sum += ROOM[k] * sh * hf; } }
+        }
+        leg.w[dir] = sum;
       }
       leg.hull = 2 * Math.max(leg.w[0] + leg.px[0], leg.w[1] + leg.px[1]) / leg.pay;
       if (leg.sub > leg.hull && g.t < leg.subUntil && !closed) leg.hull = leg.sub;
