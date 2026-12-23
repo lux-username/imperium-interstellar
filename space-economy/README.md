@@ -51,22 +51,24 @@ Numbers Lukas set or accepted: home worlds start up to 1.5 times as crowded as t
 
 ### Output per worker, against the world we know
 
-Tons a worker makes in a year. The comparison figures are round numbers from memory of present-day industry, given so the ratios can be challenged; they were not looked up for this project.
+Tons a worker makes in a year. Four lines were checked against published figures in December 2026; the rest are round numbers from memory and say so.
 
-| Line of work | Here | Present-day comparison |
-|---|---|---|
-| Farms | 60 | a few tons on smallholdings; several hundred on mechanised grain farms |
-| Hydroponics | 15 | greenhouse growers, some tens of tons |
-| Ore mines | 4,000 | large open pits, ten thousand and more; small underground mines, hundreds |
-| Wells and refineries | 800 | oil and gas, some thousands |
-| Waterworks | 80,000 | water utilities, around a hundred thousand |
-| Smelters and mills | 500 | steelworks, 500 to 1,000 |
-| Machine works | 25 | vehicle and machinery plants, 10 to 40 |
-| Shipyards | 20 | merchant shipbuilding, 20 to 50 |
-| Port | 6,000 | cargo ports, 5,000 to 20,000 |
-| Water a person uses | 20 a year | household use, 20 to 100 |
+| Line of work | Here | Comparison | Checked |
+|---|---|---|---|
+| Smelters and mills | 500 | steelworks: about 200 to 900 tons of crude steel an employee (Australia 618 in 1995; Britain about 914 in 2007; China about 220 in 2015) | yes |
+| Ore mines | 4,000 | open-pit iron ore about 2 tons a man-hour in the 1930s, some 4,000 a year; modern pits are well above that | yes |
+| Shipyards | 20 | a new yard needs 100 to 150 man-hours a compensated gross ton, about 12 to 18 tons a worker-year; the best yards approach 10 man-hours, about 180 | yes |
+| Port | 6,000 | seaports average about 62,000 to 65,000 tons an employee (UN port scorecard, 2015 to 2020). Ours is a tenth of that on purpose: the cargo is also lifted to and from orbit | yes |
+| Farms | 60 | a few tons on smallholdings; several hundred on mechanised grain farms | from memory |
+| Hydroponics | 15 | greenhouse growers, some tens of tons | from memory |
+| Wells and refineries | 800 | oil and gas, some thousands | from memory |
+| Waterworks | 80,000 | water utilities, around a hundred thousand | from memory |
+| Machine works | 25 | vehicle and machinery plants, 10 to 40 | from memory |
+| Water a person uses | 20 a year | household use, 20 to 100 | from memory |
 
 Rare metals, radioactives, crystals, spices, medicine and electronics are small-tonnage, high-labour goods by design (1.5 to 15 tons a worker), so that they are worth carrying between stars.
+
+Sources for the checked lines: Reserve Bank of Australia conference paper on steel productivity (1995); an S&P Global note on Chinese steel employment (2016); United States Minerals Yearbooks of the 1930s; a maritime-strategy textbook chapter on shipyard productivity; the United Nations port performance scorecard newsletters for 2020 and 2021.
 
 ## What is known to be weak
 
