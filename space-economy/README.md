@@ -71,7 +71,7 @@ Rare metals, radioactives, crystals, spices, medicine and electronics are small-
 ## What is known to be weak
 
 - A few colonies still fail and are abandoned (6 of 179 across twelve 300-year histories).
-- Every home world fills up until families stop growing, which the rules put at half of ordinary comforts met. After 300 years home worlds hold 25 to 35 billion, meet 40% to 70% of their comforts, and nobody is out of work. Wages and prices both fall to a fraction of where they began, because the money stock is fixed while the people multiply.
+- Every home world fills up until families stop growing, which the rules put at seven tenths of ordinary comforts met (an invented number). After 300 years home worlds hold 13 to 30 billion, meet about half to seven tenths of their comforts, and nobody is out of work. Wages and prices both fall to a fraction of where they began, because the money stock is fixed while the people multiply.
 - Prices are calm on home worlds (a typical fortnight moves food 1%, manufactures a few per cent) but livelier at colonies: on a colony of under ten million a typical fortnight moves food and manufactures by about a fifth, and in one fortnight in twenty a price doubles or halves, because cargoes land in lumps.
 - Fleets and yards boom and bust.
 - Deaths are faster than the number Lukas gave: a world with no food or air at all empties in about a year, against his "one in ten per five years at most". Left as it is because airless people living for decades without air would be unbelievable; his to overrule.

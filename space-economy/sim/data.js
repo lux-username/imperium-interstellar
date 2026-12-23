@@ -131,7 +131,7 @@ export const SIEGE_YEARS = 1;      // blockade before a world yields
 export const EVENT_RATE = { plague: 1 / 250, blight: 1 / 150, strike: 1 / 300, boom: 1 / 200, quake: 1 / 400 };  // per settled world per year
 
 export const BUILD = 0.2;          // owners enlarge a paying line by at most this share of its plant a year
-export const BIRTH_COMF = 0.5;     // families stop growing when fewer than this share of their comforts are met
+export const BIRTH_COMF = 0.7;     // families stop growing when fewer than this share of their comforts are met
 export const LAND_PULL = 0.5;      // how much free land for the taking counts with those choosing where to go, against a whole good life (1)
 export const COLONY_POP = 5e7;     // a world this large will send out expeditions of its own
 export const TRUCE_YEARS = 20;     // peace holds at least this long after a war
