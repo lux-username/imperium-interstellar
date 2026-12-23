@@ -80,7 +80,7 @@ export function labour(w) {
     const f = F[s]; if (f.L <= 0 && f.Ld <= 0) { f.V = 0; continue; }
     if (f.L > 0 && f.L < 1e-6) { moveWorkers(f.hh, f.L, pool.hh, f.L); pool.N += f.L / PART; f.L = 0; }
     if (f.wage <= 0) f.wage = w.wbar;
-    if (f.L <= 0 && f.Ld > 0 && f.wage < w.wbar) f.wage = Math.min(w.wbar, Math.max(f.wage, f.avp));   // a line with no hands yet posts the going wage, if it can earn it
+    if (f.Ld > f.L && f.wage < w.wbar) f.wage = Math.min(w.wbar, Math.max(f.wage, f.avp));   // a line that wants hands posts no less than the going wage, if it can earn it
     const per = f.wage + (s === CREW ? f.wage : f.y * f.cin), aff = f.acct.cash / per;
     let target = Math.min(f.Ld, aff);
     if (f.L > target) {
