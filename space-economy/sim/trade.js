@@ -120,7 +120,8 @@ export function tradeBids(g) {
       let at = a, bp = wa.seen[HUL] > 0.5 ? wa.pe[HUL] : Infinity;
       for (const leg of m.legs) { const wb = W[leg.b]; if (wb.on && wb.seen[HUL] > 0.5 && wb.pe[HUL] < bp && !shut(g, wb, a)) { bp = wb.pe[HUL]; at = leg.b; } }
       // a house pays no more for a hull than a hull is worth to it by what its ships have been earning; money that finds no ships at that price goes back to the purse
-      const vH = m.H > 0 ? m.bv / m.H * Math.max(0, m.rr + 1 / SHIP_LIFE) / (RHO + 1 / SHIP_LIFE) : Infinity;
+      const re0 = Math.max(m.rr, m.best > 0.3 && m.util > 0.8 ? 2 * RHO : -1);   // judged as its owners judge it: by what the ships have earned, or by fat margins quoted with the holds full
+      const vH = m.H > 0 ? m.bv / m.H * Math.max(0, re0 + 1 / SHIP_LIFE) / (RHO + 1 / SHIP_LIFE) : Infinity;
       m.hat = at;
       if (isFinite(bp) && bp > vH) { m.cash += m.fund; m.fund = 0; }
       else { m.hbid = m.fund; W[at].bid[HUL] += m.hbid; }

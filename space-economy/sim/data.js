@@ -36,17 +36,17 @@ export const gi = {}; GOODS.forEach((g, i) => (gi[g.id] = i));
 // kit: tons of machinery and heavy goods that make one workplace.  nat: the planetary limit the line draws on.
 // scale: workers at which the line reaches full efficiency (below that, efficiency = (workers/scale)^SCALE_EXP).
 export const SECT = [
-  { id: "FARM", name: "Farms", out: "FOOD", prod: 40, inp: { PET: 0.02, MAC: 0.003 }, kit: [5, 100], nat: "land" },
-  { id: "HYD", name: "Hydroponics", out: "FOOD", prod: 15, inp: { WAT: 5, MAC: 0.01, ELE: 0.002, PET: 0.02 }, kit: [20, 400], scale: 1e4 },
+  { id: "FARM", name: "Farms", out: "FOOD", prod: 60, inp: { PET: 0.03, MAC: 0.004 }, kit: [5, 100], nat: "land" },
+  { id: "HYD", name: "Hydroponics", out: "FOOD", prod: 15, inp: { WAT: 10, MAC: 0.01, ELE: 0.002, PET: 0.02 }, kit: [20, 400], scale: 1e4 },
   { id: "FIBR", name: "Forestry and fibre", out: "FIB", prod: 30, inp: { MAC: 0.003 }, kit: [4, 60], nat: "fibre" },
   { id: "SPIC", name: "Spice and spirit estates", out: "SPI", prod: 4, inp: { BAS: 0.05 }, kit: [1, 30], nat: "spice" },
-  { id: "MINE", name: "Ore mines", out: "ORE", prod: 1500, inp: { MAC: 0.0003, PET: 0.005 }, kit: [25, 150], nat: "ore" },
+  { id: "MINE", name: "Ore mines", out: "ORE", prod: 4000, inp: { MAC: 0.0002, PET: 0.004 }, kit: [25, 150], nat: "ore" },
   { id: "RARE", name: "Rare-metal mines", out: "RAR", prod: 15, inp: { MAC: 0.02, PET: 0.2 }, kit: [25, 150], nat: "rare" },
   { id: "RADM", name: "Radioactives mines", out: "RAD", prod: 3, inp: { MAC: 0.1, PET: 0.5 }, kit: [25, 150], nat: "rad" },
   { id: "CRYM", name: "Crystal workings", out: "CRY", prod: 2, inp: { MAC: 0.1 }, kit: [10, 80], nat: "cry" },
-  { id: "PETR", name: "Wells and refineries", out: "PET", prod: 300, inp: { MAC: 0.001 }, kit: [20, 300], nat: "pet" },
-  { id: "WATR", name: "Waterworks", out: "WAT", prod: 5000, inp: { MAC: 0.00005 }, kit: [8, 200], nat: "water" },
-  { id: "HEAV", name: "Smelters and mills", out: "HVY", prod: 250, inp: { ORE: 2, PET: 0.05 }, kit: [50, 800], scale: 1e6 },
+  { id: "PETR", name: "Wells and refineries", out: "PET", prod: 800, inp: { MAC: 0.0008 }, kit: [20, 300], nat: "pet" },
+  { id: "WATR", name: "Waterworks", out: "WAT", prod: 80000, inp: { MAC: 0.000004 }, kit: [8, 200], nat: "water" },
+  { id: "HEAV", name: "Smelters and mills", out: "HVY", prod: 500, inp: { ORE: 1.8, PET: 0.08 }, kit: [50, 800], scale: 1e6 },
   { id: "MACH", name: "Machine works", out: "MAC", prod: 25, inp: { HVY: 1.1, ELE: 0.03, PET: 0.1 }, kit: [20, 300], scale: 1e6 },
   { id: "ELEC", name: "Electronics plants", out: "ELE", prod: 5, inp: { RAR: 0.05, CRY: 0.002, PET: 0.4, HVY: 0.2 }, kit: [25, 250], scale: 3e6 },
   { id: "BASM", name: "Workshops", out: "BAS", prod: 25, inp: { FIB: 0.3, PET: 0.3, HVY: 0.15 }, kit: [8, 150], scale: 1e5 },
@@ -54,9 +54,9 @@ export const SECT = [
   { id: "LIFE", name: "Life-support works", out: "LS", prod: 20, inp: { MAC: 0.3, ELE: 0.05, PET: 0.4, RAD: 0.001 }, kit: [10, 150], scale: 1e4 },
   { id: "ARMS", name: "Arsenals", out: "ARM", prod: 8, inp: { HVY: 1, ELE: 0.1, MAC: 0.2, RAD: 0.002 }, kit: [20, 300], scale: 1e5 },
   { id: "FUEL", name: "Fuel plants", out: "FUL", prod: 2000, inp: { WAT: 9, MAC: 0.0002 }, kit: [15, 250], scale: 100 },
-  { id: "YARD", name: "Shipyards", out: "HUL", prod: 12, inp: { HVY: 2, MAC: 0.8, ELE: 0.15, RAR: 0.03, RAD: 0.005 }, kit: [40, 900], scale: 1e5 },
+  { id: "YARD", name: "Shipyards", out: "HUL", prod: 20, inp: { HVY: 2, MAC: 0.8, ELE: 0.15, RAR: 0.03, RAD: 0.005 }, kit: [40, 900], scale: 1e5 },
   { id: "SERV", name: "Services", out: "SVC", prod: 1, inp: { BAS: 0.05, ELE: 0.003 }, kit: [2, 150] },
-  { id: "PORT", name: "Port", out: "PRT", prod: 3000, inp: { MAC: 0.0002 }, kit: [15, 900], scale: 1e4 },
+  { id: "PORT", name: "Port", out: "PRT", prod: 6000, inp: { MAC: 0.0002 }, kit: [15, 900], scale: 1e4 },
   { id: "CREW", name: "Ship crews", out: null, prod: 0, inp: {}, kit: [0, 0] },
 ];
 export const NS = SECT.length;
@@ -68,7 +68,7 @@ export const DEPREC = 0.05;        // share of workplaces worn out per year
 // ---------- households ----------
 export const PART = 0.5;           // workers per person
 // tons (or service-years) per person per year
-export const NEED = { FOOD: 0.4, WAT: 1, BAS: 0.05 };              // plus life support by atmosphere, below
+export const NEED = { FOOD: 0.4, WAT: 20, BAS: 0.05 };              // plus life support by atmosphere, below
 export const LS_NEED = [0, 0.03, 0.3];                             // breathable, tainted or thin, hostile
 export const COMFORT = { FOOD: 0.15, BAS: 0.4, ELE: 0.02, MED: 0.004, SVC: 0.08, HVY: 0.2, PET: 0.2 };
 export const LUXURY = { SVC: 0.55, SPI: 0.12, CRY: 0.04, ELE: 0.08, BAS: 0.1, MED: 0.06, FOOD: 0.05 }; // shares of what is left

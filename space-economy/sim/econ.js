@@ -192,6 +192,7 @@ export function bids(w) {
       const k0 = sec.kit[0], k1 = sec.kit[1], c0 = k0 * pe[MAC], c1 = k1 * pe[HVY], wr = f.L > 0 ? f.wage : w.wbar, worth = Math.max(0, f.avp - wr) * TPY / (RHO + DEPREC);
       f.klim[0] = k0 > 0 ? (worth - c1) / k0 : 0; f.klim[1] = k1 > 0 ? (worth - c0) / k1 : 0;
       if (f.klim[0] > 0 && f.klim[1] > 0) { const lay = SPEND * f.inv, b0 = lay * c0 / (c0 + c1), b1 = lay - b0; f.kbid[0] = b0; f.kbid[1] = b1; f.klim[0] = bidAt(w, MAC, b0, f.klim[0]); f.klim[1] = bidAt(w, HVY, b1, f.klim[1]); }
+      else { f.cash += f.inv; f.inv = 0; }   // plant money for a workplace that would not earn its cost goes back to the till, and from there to the owners
     }
   }
   // the state spends on its court, works and guard (military spending is added by the state module)
@@ -273,8 +274,8 @@ export function clear(w) {
   for (let s = 0; s < NS; s++) {
     const f = F[s], sec = SECT[s]; hhSettle(w, f.hh, f.L / PART); if (s === CREW) continue;
     f.spent = 0; for (const [g] of sec.ins) if (f.bid[g] > 0 && tr[g]) { const pay = f.bid[g] * gotShare(w, g, f.blim[g]), q = pay / p[g]; if (q > 0) f.pc[g] = ((f.pc[g] > 0 ? f.pc[g] : p[g]) * f.inp[g] + pay) / (f.inp[g] + q); f.inp[g] += q; f.cash -= pay; f.spent += pay; }
-    if (f.kbid[0] > 0 && tr[MAC]) { const pay = f.kbid[0] * gotShare(w, MAC, f.klim[0]); f.kit[0] += pay / p[MAC]; f.inv -= pay; f.bv += pay; }
-    if (f.kbid[1] > 0 && tr[HVY]) { const pay = f.kbid[1] * gotShare(w, HVY, f.klim[1]); f.kit[1] += pay / p[HVY]; f.inv -= pay; f.bv += pay; }
+    if (f.kbid[0] > 0 && tr[MAC]) { const pay = f.kbid[0] * gotShare(w, MAC, f.klim[0]), un = f.kbid[0] - pay; f.inv -= un; f.cash += un; f.kit[0] += pay / p[MAC]; f.inv -= pay; f.bv += pay; }
+    if (f.kbid[1] > 0 && tr[HVY]) { const pay = f.kbid[1] * gotShare(w, HVY, f.klim[1]), un = f.kbid[1] - pay; f.inv -= un; f.cash += un; f.kit[1] += pay / p[HVY]; f.inv -= pay; f.bv += pay; }
     if (f.inv < 0) f.inv = 0; if (f.cash < 0) f.cash = 0;
     const dK = Math.min(sec.kit[0] > 0 ? f.kit[0] / sec.kit[0] : 1e30, sec.kit[1] > 0 ? f.kit[1] / sec.kit[1] : 1e30);
     if (dK > 0 && dK < 1e29) { f.K += dK; f.kit[0] -= dK * sec.kit[0]; f.kit[1] -= dK * sec.kit[1]; }

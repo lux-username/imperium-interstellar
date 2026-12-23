@@ -11,6 +11,8 @@ The world profiles are rolled with the book's dice. Everything underneath is reb
 | Open the chronicle page | `npm start`, then open `http://localhost:8765` |
 | Run the checks | `npm test` |
 | Survey all scenarios over 300 years, three seeds | `npm run survey` |
+| How the home worlds fare | `node tools/homes.js 300 1,2` (years, seeds) |
+| What became of each colony, by kind of world | `node tools/fates.js crowns 1 300` (scenario, seed, years) |
 | Watch one scenario in the terminal | `node tools/run.js crowns 1 200 20` (scenario, seed, years, print every N years) |
 
 No build step and no dependencies. The page loads the same plain modules the tests run.
@@ -27,17 +29,17 @@ No build step and no dependencies. The page loads the same plain modules the tes
 | `sim/galaxy.js` | Starting scenarios, the order of a fortnight, and the yearly record the page plays back. |
 | `ui/app.js`, `index.html` | The chronicle page. It reads only the yearly record. |
 | `tests/check.js` | The checks. |
-| `tools/` | Diagnostics used while building: per-world traces, money-drift and bad-number hunters. |
+| `tools/` | Diagnostics used while building: per-world traces, colony outcomes by kind of world (`fates.js`), money-drift and bad-number hunters. |
 
 ## The rules, in plain words
 
 - **Money.** A fixed stock of credits. Every payment moves money from one holder to another; nothing mints or burns it. The tests check this to fifteen decimal places.
-- **Markets.** Each good on each world is sold once a fortnight. Buyers put money down. A maker will not sell below what the goods cost it to make; a merchant will not sell below what the next load would cost landed. The price is where the money put down just buys what sellers will part with. Unsold goods stay in the warehouse. There are no floors, ceilings, quotas or reference prices.
+- **Markets.** Each good on each world is sold once a fortnight, in one auction. Sellers name the least they will take: a maker, what the goods cost it to make; a merchant, what the next load would cost landed, marked down a tenth a fortnight while it stands unsold. Buyers put money down, and a firm buying materials or machines also names the most they are worth to it and drops out above that. The price is where the money of the buyers still willing just buys what the sellers still willing part with. Unsold goods stay in the warehouse. There are no floors, ceilings, quotas or reference prices.
 - **Work.** Every line of work posts a wage. Unfilled places push it up, as far as the work earns; idle hands push it down. Where there is free farmland, people without a wage live off a plot, so a wage has to beat a plot.
-- **Building.** Owners enlarge a line only when it has actually been paying more than they ask, and pay for the machines and heavy goods at market.
+- **Building.** Owners enlarge a line only when it has actually been paying more than they ask, and pay no more for a workplace's machines and heavy goods than the workplace will earn back. A firm reckons the materials in its store at what it paid for them. Plant money that finds no plant worth its price goes back to the owners.
 - **People.** Families grow when comforts are met, die when needs are not, and some leave when life is poor, if a ship has room.
-- **Trade.** One merchant house per settled world, single jumps of up to three parsecs. A house buys where goods are cheap, carries them, and sells where they are dear, as long as the difference pays for crew, fuel, port hands and the ships themselves. It pays no more for a new hull than its ships have shown a hull to be worth.
-- **States.** A crowded home world buys a colony's outfit at market, charters hulls, and plants a settlement. It pays for a ship on the colony run for 50 years and takes half the colony's port and customs income for good. Capitals keep a navy; neighbours of similar strength sometimes go to war, with battles, blockades, conquest or a treaty and a truce.
+- **Trade.** One merchant house per settled world, single jumps of up to three parsecs. A house buys where goods are cheap, carries them, and sells where they are dear, as long as the difference pays for crew, fuel, port hands and the ships themselves. It pays no more for a new hull than a hull is worth by what its ships have earned or, with the holds full, by the margins on offer. Ships the state keeps on a colony run sail anyway, so they fill up with whatever pays.
+- **States.** A crowded home world buys a colony's outfit at market, charters hulls, and plants a settlement. The expedition is no bigger than the ships can carry or than the mother world's market for its staple can take (a quarter of what the mother buys in a year). The settlers land as the hands of the works they brought, with half a year's wages from the state; where air must be made, the works is sized for all of them and lands with two months of air in its tanks. An expedition that cannot sail within fifteen years is given up. It pays for a ship on the colony run for 50 years and takes half the colony's port and customs income for good. Capitals keep a navy; neighbours of similar strength sometimes go to war, with battles, blockades, conquest or a treaty and a truce.
 - **Fortune.** Plague, failed harvests, catastrophes, generations of large families, and new strikes of ore.
 - **Scenarios** change only where things start. The rules are the same in all four.
 
@@ -49,4 +51,20 @@ Numbers Lukas set or accepted: home worlds start up to 1.5 times as crowded as t
 
 ## What is known to be weak
 
-Many colonies fail and are abandoned (some histories stay quiet for centuries); port work flickers at small colonies; fleets and yards boom and bust; wars are tested only by running them, not by any check of who should win.
+- About one colony in four or five still fails and is abandoned, mostly airless or thin-air mining settlements, usually after one to three generations. Breathable worlds almost always take.
+- Every home world fills up until families stop growing, which the rules put at half of ordinary comforts met. After 300 years home worlds hold 25 to 35 billion, meet 40% to 70% of their comforts, and nobody is out of work. Wages and prices both fall to a fraction of where they began, because the money stock is fixed while the people multiply.
+- Prices of scarce goods at small colonies still jump by tens of times from one season to the next.
+- Port work flickers at small colonies; fleets and yards boom and bust.
+- Deaths are faster than the number Lukas gave: a world with no food or air at all empties in about a year, against his "one in ten per five years at most". Left as it is because airless people living for decades without air would be unbelievable; his to overrule.
+- The first daughter colony of each home world is placed at the start rather than bought.
+- Wars are tested only by running them, not by any check of who should win.
+
+### Rules that are judgement calls rather than markets
+
+| Rule | Why it is there |
+|---|---|
+| Sellers' reserve prices (cost for makers, landed cost for merchants) | Nobody sells for less than it cost while they can wait |
+| Unsold landed cargo marked down 10% a fortnight; goods with no reserve and no bid talked down 3% a fortnight | Sellers who find no buyer ask less next time |
+| A settlement of fewer than 20 people, more than a year old, is struck off and its money goes to the capital | Bookkeeping: below that it is not an economy |
+| A state weighs a site where a settlement died at a quarter | States remember |
+| Colony expeditions sized to a quarter of the mother's yearly market for the staple | No state digs more than it can sell |

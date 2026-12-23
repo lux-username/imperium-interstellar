@@ -25,7 +25,7 @@ export function yields(w, r) {
   const bio = cl === 0 ? 1 : cl === 1 ? 0.25 : 0;
   const nat = {
     land: 5e9 * k * fert * bio,                                          // feeds 10 billion on a size 8, water 7 garden
-    water: 2e11 * k * (h + (w.size > 0 ? 0.02 : 0.005)) / 7,
+    water: 4e12 * k * (h + (w.size > 0 ? 0.02 : 0.005)) / 7,
     ore: w.size > 0 ? 5e11 * k * r.logu(0.2, 3) : 4e9 * r.logu(0.2, 3),
     rare: r() < 0.45 ? r.logu(1e6, 1e8) : 0,
     rad: r() < 0.3 ? r.logu(1e4, 2e6) : 0,
