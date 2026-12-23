@@ -119,7 +119,11 @@ function kitFor(g, cw, mw, n) {
   need[FOOD] = n * (NEED.FOOD + COMFORT.FOOD); need[BAS] = n * (NEED.BAS + COMFORT.BAS); // where air must be made, the life-support works go out with a year of their materials
   const lsIn = new Float64Array(G);
   if (cw.lsNeed > 0) for (const [k, a] of SECT[si.LIFE].ins) { lsIn[k] = a * n * cw.lsNeed; need[k] += lsIn[k]; }
-  return { lines, need, staple, lsIn, nMax };
+  // every other line goes out with half a year of its materials, as it does with half a year of its wages (water it must find where it lands)
+  const mat = [];
+  for (const [id, sh] of lines) { if (id === "LIFE") continue; const s = SECT[si[id]], L = sh * workers, q = s.prod * DT * (s.scale ? Math.min(1, (Math.max(L, 100) / s.scale) ** SCALE_EXP) : 1) * L * 13;
+    for (const [k, a] of s.ins) if (k !== gi.WAT) { mat.push([id, k, a * q]); need[k] += a * q; } }
+  return { lines, need, staple, lsIn, mat, nMax };
 }
 // what a deposit or a stretch of land is worth to the mother world: what it could yield at home prices, but no more than a fifth of what home spends on that good in a year
 function worth(g, mw, cw, s, nat) {
@@ -164,6 +168,7 @@ function plantColony(g, mw, cw, n, kit, scale) {
     f.cash += f.K * mw.wbar * 13 * kw; grant -= f.K * mw.wbar * 13 * kw;
     const q = sec.prod * DT * (sec.scale ? Math.min(1, (Math.max(L, 100) / sec.scale) ** SCALE_EXP) : 1) * L; f.sal = q; f.q = q;   // and reckons on selling what it makes until the market says otherwise
   }
+  for (const [id, k, tons] of kit.mat) { const f = cw.f[si[id]]; f.inp[k] += tons * scale; f.pc[k] = mw.pe[k]; }
   cw.own.hh.m += 0.5 * grant; cw.st.cash += 0.5 * grant;
   for (const k of [FOOD, BAS]) { cw.st.store[k] = kit.need[k] * scale; cw.st.rate[k] = cw.st.store[k] / TPY; }
   if (cw.lsNeed > 0) {
