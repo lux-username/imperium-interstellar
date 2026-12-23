@@ -1,7 +1,7 @@
 // Merchant houses, their ships, and the people who take passage on them.
 // A house belongs to the owners of its home world. It works single jumps out and back: buy at one end, sell at the other a fortnight later.
 // It scales each cargo up while the cargo pays and down while it does not; it knows only the prices at the two ends of a run.
-import { G, GOODS, gi, si, TPY, DT, RHO, TAX, DUTY, FOREIGN_DUTY, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, FLOW_ADJ, LIGHTER,
+import { G, GOODS, gi, si, TPY, DT, RHO, TAX, DUTY, FOREIGN_DUTY, PAYLOAD, REACH, JUMPS, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, FLOW_ADJ, LIGHTER,
   BERTH, HOUSE_SEED, BUILD, LAND_PULL } from "./data.js";
 import { offerFree, soldShare } from "./econ.js";
 
@@ -12,19 +12,44 @@ const arr = () => new Float64Array(G);
 
 export const newHouse = () => ({ cash: 0, fund: 0, H: 0, bv: 0, legs: [], rr: 0, util: 0, out: 0, prof: 0, hbid: 0, hat: -1, charter: 0, tons: 0 });
 
-function newLeg(a, b, d) {
-  return { a, b, d, pay: PAYLOAD[d], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], cb: [arr(), arr()], n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
+function newLeg(a, b, rt) {
+  return { a, b, d: rt.d, pay: rt.pay, j: rt.j, f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], cb: [arr(), arr()], n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
     hull: 0, tank: 0, fbid: 0, fat: a, pb: [0, 0], pn: [0, 0], oh: 0, sub: 0, subBy: -1, subUntil: 0, vol: 0, pax: 0 };
 }
 
 // every settled world within a jump of a house's home is a run it may work
+// A run between ports more than one jump apart goes by way of the ports between, refuelling at each. Every jump takes a fortnight, so a hull on a run of j jumps
+// carries a jth as much in the year: a route is reckoned by its hold per fortnight (pay) and the parsecs it burns per fortnight (d).
+const mkRoute = (j, P, hop) => ({ j, P, hop, d: P / j, pay: PAYLOAD[hop] / j });
+function findRoutes(g) {
+  const W = g.worlds, n = W.length, D = g.map.D, R = new Map(); g.routes = R; g.rtc = new Map();
+  for (const a of g.open) {
+    let front = [];
+    for (const b of g.open) { const d = D[a * n + b]; if (b !== a && d >= 1 && d <= REACH) { R.set(a * n + b, mkRoute(1, d, d)); front.push(b); } }
+    for (let j = 2; j <= JUMPS; j++) { const next = new Map();
+      for (const u of front) { const ru = R.get(a * n + u);
+        for (const v of g.open) { const d = D[u * n + v]; if (v === a || d < 1 || d > REACH || R.has(a * n + v)) continue; const c = next.get(v); if (!c || ru.P + d < c.P) next.set(v, mkRoute(j, ru.P + d, Math.max(ru.hop, d))); } }
+      front = []; for (const [v, rt] of next) { R.set(a * n + v, rt); front.push(v); } }
+  }
+  return R;
+}
+// the way from a settled world to an empty one: straight there if it is within a jump, else by way of a port under the same flag
+export function routeTo(g, w, c) {
+  const n = g.worlds.length, D = g.map.D, key = w.i * n + c.i; if (g.rtc.has(key)) return g.rtc.get(key);
+  let best = null; const d0 = D[key];
+  if (d0 >= 1 && d0 <= REACH) best = mkRoute(1, d0, d0);
+  else for (const s of g.open) { const ws = g.worlds[s], rs = g.routes.get(w.i * n + s), d = D[s * n + c.i]; if (!rs || rs.j >= JUMPS || ws.pol !== w.pol || d < 1 || d > REACH) continue;
+    if (!best || rs.j + 1 < best.j || (rs.j + 1 === best.j && rs.P + d < best.P)) best = mkRoute(rs.j + 1, rs.P + d, Math.max(rs.hop, d)); }
+  g.rtc.set(key, best); return best;
+}
 export function linkWorlds(g) {
-  const W = g.worlds, n = W.length, D = g.map.D;
+  const W = g.worlds, n = W.length, R = findRoutes(g);
   for (const w of W) if (w.on) w.links = [];
   for (const a of g.open) {
     const wa = W[a], m = wa.mer, have = new Set(m.legs.map(l => l.b));
-    for (const b of g.open) { const d = D[a * n + b]; if (b !== a && d >= 1 && d <= REACH && !have.has(b)) m.legs.push(newLeg(a, b, d)); }
-    for (const leg of m.legs) { wa.links.push({ leg, dir: 0 }); W[leg.b].links.push({ leg, dir: 1 }); }
+    for (const b of g.open) { const rt = b !== a && R.get(a * n + b); if (rt && !have.has(b)) m.legs.push(newLeg(a, b, rt)); }
+    for (const leg of m.legs) { const rt = R.get(a * n + leg.b); if (rt) { leg.d = rt.d; leg.pay = rt.pay; leg.j = rt.j; }   // a new port between may shorten the run
+      wa.links.push({ leg, dir: 0 }); W[leg.b].links.push({ leg, dir: 1 }); }
   }
 }
 
