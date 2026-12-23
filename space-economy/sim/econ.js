@@ -118,7 +118,7 @@ export function labour(w) {
   for (let s = 0; s < NS; s++) {
     const f = F[s]; if (f.L <= 0 && f.Ld <= 0) continue;
     if (f.V > 1e-9 * (f.Ld + 1)) {
-      if (f.wage < f.avp) f.wage = Math.min(f.avp, f.wage * (1 + WAGE_ADJ * Math.min(1, f.V / HIRE / Math.max(f.Ld, 1e-9))));
+      if (f.wage < f.avp) f.wage = Math.min(f.avp, f.wage * Math.pow(f.avp / f.wage, WAGE_ADJ * Math.min(1, f.V / HIRE / Math.max(f.Ld, 1e-9))));   // it closes up to a tenth of the gap to what a hand earns, so the work that is worth most bids most
       if (f.wage < plotVal && w.plotShare > 0.5 && f.avp > plotVal) f.wage = Math.min(f.avp, 1.05 * plotVal);   // where most can live off the land, a line that wants hands offers what a plot is worth, if it can earn it
     }
     else if (u > 0) f.wage *= 1 - WAGE_ADJ * Math.min(1, u);
