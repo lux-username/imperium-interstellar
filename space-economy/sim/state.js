@@ -1,0 +1,270 @@
+// States: ports, colonies, tribute, fleets and war. And fortune: plagues, blights, strikes, booms and quakes.
+// A state has only its treasury. Whatever it wants it buys in its own market like anyone else, or pays someone to do.
+import { G, NS, SECT, gi, si, TPY, DT, RHO, PART, OWN_SHARE, STATE_SPEND, WORK_CAP, BUILD, NEED, COMFORT, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, LIGHTER, BERTH,
+  COLONY_MIN, COLONY_MAX, COLONY_HOLD, COLONY_POP, SUBSIDY_YEARS, SUBSIDY_HULL, TRIBUTE, DEFENCE, DEFENCE_WAR, ARM_PER_TON, WAR_CHANCE, BATTLE_LOSS, SIEGE_YEARS, TRUCE_YEARS, EVENT_RATE } from "./data.js";
+import { openWorld, popOf, offerFree } from "./econ.js";
+import { newHouse, linkWorlds } from "./trade.js";
+
+const FOOD = gi.FOOD, LS = gi.LS, BAS = gi.BAS, MAC = gi.MAC, HVY = gi.HVY, ARM = gi.ARM, HUL = gi.HUL, FUL = gi.FUL, PRT = gi.PRT;
+const PORT = si.PORT, CREW = si.CREW;
+const STAPLES = [["RARE", "rare"], ["RADM", "rad"], ["CRYM", "cry"], ["SPIC", "spice"], ["PETR", "pet"], ["MINE", "ore"], ["FIBR", "fibre"]];
+const POL_NAMES = ["Crown", "League", "Compact", "Dominion", "Concord", "Hegemony"];
+
+// everything a world needs beyond its economy once people live on it
+export function settle(g, w) {
+  openWorld(w); w.mer = newHouse(); w.f[CREW].acct = w.mer;
+  w.links = []; w.block = -1; w.portFrac = LIGHTER; w.portWant = 0; w.fleetEx = 0; w.fleetInv = 0; w.navyCrew = 0; w.exit = 0; w.went = 0; w.came = 0;
+  w.fx = []; w.col = null; w.colWait = 0; w.st.store = new Float64Array(G); w.st.rate = new Float64Array(G); w.st.sell = new Float64Array(G);
+  w.st.xb = new Float64Array(G); w.founded = g.t; if (w.mother === undefined) w.mother = -1;
+  g.open.push(w.i);
+}
+export function newPolity(g, cap) {
+  const p = { i: g.pols.length, name: "", cap: cap.i, navy: 0, arm: 0, war: null, truce: 0, alive: true, abid: 0, hbid: 0, ready: 1, wars: 0 };
+  p.name = cap.name + " " + POL_NAMES[p.i % POL_NAMES.length]; g.pols.push(p); cap.pol = p.i; return p;
+}
+const say = (g, kind, w, text) => g.events.push({ t: g.t, kind, w, text });
+const rivals = (g, p) => g.pols.some(q => q.alive && q !== p);
+
+// ---------- before bids: the port, and what share of spending is spoken for ----------
+export function statePlan(g) {
+  const W = g.worlds;
+  for (const a of g.open) {
+    const w = W[a], st = w.st, f = w.f[PORT], B0 = st.cash * STATE_SPEND;
+    // the port is the state's own works: it tops up its working money and enlarges it while it pays
+    const re = f.K > 0 ? Math.min(f.r, f.rr) : f.r;
+    const top = f.Ld > f.L && f.avp > f.wage ? Math.max(0, (f.wage + f.y * f.cin) * f.Ld * (WORK_CAP - 1) - f.cash) : 0;
+    const grow = re > RHO && w.dem[PRT] > 0 ? Math.min(1, (re - RHO) / RHO) * BUILD * DT * Math.max(f.bv, w.dem[PRT] * TPY) : 0;
+    const pay = Math.min(top + grow, 0.3 * B0);
+    if (pay > 0) { const t = Math.min(top, pay), b = pay - t; st.cash -= pay; f.cash += t + 0.2 * b; f.inv += 0.8 * b; }
+    const p = g.pols[w.pol];
+    st.def = p.cap === a && rivals(g, p) ? (p.war ? DEFENCE_WAR : DEFENCE) : 0;
+    st.hold = Math.min(0.9, (w.col ? COLONY_HOLD : 0) + st.def);
+  }
+}
+
+// ---------- after household and firm bids: the state's own buying ----------
+export function stateBids(g) {
+  const W = g.worlds;
+  for (const a of g.open) {
+    const w = W[a], st = w.st, B0 = st.cash * STATE_SPEND, xb = st.xb; xb.fill(0);
+    if (w.col) {
+      const c = w.col; let need = 0;
+      for (let k = 0; k < G; k++) { const miss = c.need[k] - c.have[k]; if (miss > 0) { xb[k] = miss * w.pe[k]; need += xb[k]; } }
+      const kk = need > B0 * COLONY_HOLD ? B0 * COLONY_HOLD / need : 1;
+      for (let k = 0; k < G; k++) if (xb[k] > 0) { xb[k] *= kk; w.bid[k] += xb[k]; w.want[k] += xb[k] / w.pe[k]; }
+    }
+    const p = g.pols[w.pol];
+    if (p.cap === a) p.abid = p.hbid = 0;
+    if (st.def > 0) {
+      const Bd = B0 * st.def, use = p.navy * ARM_PER_TON * DT * (p.war ? 10 : 1), crewCost = w.navyCrew * (w.f[CREW].wage || w.wbar);
+      p.abid = Math.min(0.5 * Bd, Math.max(0, 26 * use - p.arm) * w.pe[ARM]);
+      p.hbid = Math.max(0, Bd - p.abid - crewCost);
+      if (p.abid > 0) { w.bid[ARM] += p.abid; w.want[ARM] += p.abid / w.pe[ARM]; }
+      if (p.hbid > 0) { w.bid[HUL] += p.hbid; }
+    }
+    // stores landed with a colony are sold off through its first year
+    for (let k = 0; k < G; k++) { const q = Math.min(st.store[k], st.rate[k]); st.sell[k] = q; if (q > 0) offerFree(w, k, q, 0); }
+  }
+}
+
+export function stateSettle(g) {
+  const W = g.worlds;
+  for (const a of g.open) {
+    const w = W[a], st = w.st, xb = st.xb;
+    if (w.col) for (let k = 0; k < G; k++) if (xb[k] > 0 && w.tr[k]) { const pay = xb[k] * w.bf[k]; w.col.have[k] += pay / w.p[k]; st.cash -= pay; }
+    for (let k = 0; k < G; k++) if (st.sell[k] > 0 && w.tr[k]) { st.cash += st.sell[k] * w.p[k]; st.store[k] -= st.sell[k]; }
+    const p = g.pols[w.pol];
+    if (p.cap === a) {
+      if (p.abid > 0 && w.tr[ARM]) { const pay = p.abid * w.bf[ARM]; p.arm += pay / w.p[ARM]; st.cash -= pay; }
+      if (p.hbid > 0 && w.tr[HUL]) { const pay = p.hbid * w.bf[HUL]; p.navy += pay / w.p[HUL]; st.cash -= pay; }
+      const use = p.navy * ARM_PER_TON * DT * (p.war ? 10 : 1), got = Math.min(p.arm, use); p.arm -= got;
+      p.ready += 0.2 * ((use > 0 ? got / use : 1) - p.ready);
+      p.navy *= 1 - DT / SHIP_LIFE; if (p.navy < 1) p.navy = 0;
+      // the state pays the navy's share of the crews hired at the capital
+      const crew = w.f[CREW];
+      if (w.navyCrew > 0 && crew.Ld > 0) { const pay = Math.min(st.cash, (crew.paid || 0) * w.navyCrew / crew.Ld); st.cash -= pay; w.mer.cash += pay; }
+      w.navyCrew = p.navy * CREW_PER_TON;
+    }
+    if (st.cash < 0) { g.neg++; st.cash = 0; }
+  }
+}
+
+// ---------- colonies ----------
+function kitFor(cw, mw, n) {
+  // workplaces by line for n settlers, and the goods that makes
+  const workers = n * PART, lines = [];
+  let staple = null, bestV = 0;
+  for (const [id, nat] of STAPLES) { const s = SECT[si[id]], v = worth(mw, cw, s, nat); if (v > bestV) { bestV = v; staple = id; } }
+  // plant for about a third of the hands; the rest begin on plots where there is land, and find work as the colony builds
+  // where the air is free and there is land, plant for about a third of the hands: the rest begin on plots and find work as the colony builds.
+  // where air must be bought, every hand needs a wage from the first day.
+  if (cw.lsNeed <= 0) lines.push(["FARM", 0.1], ["WATR", 0.01], ["BASM", 0.03], ["SERV", 0.05], ["PORT", 0.005]);
+  else lines.push([cw.nat.land > 0 ? "FARM" : "HYD", 0.08], ["LIFE", 0.03], ["WATR", 0.02], ["BASM", 0.05], ["SERV", 0.2], ["PORT", 0.005]);
+  if (staple) lines.push([staple, cw.lsNeed <= 0 ? 0.1 : 0.6]);
+  const need = new Float64Array(G);
+  for (const [id, sh] of lines) { const s = SECT[si[id]]; need[MAC] += s.kit[0] * sh * workers; need[HVY] += s.kit[1] * sh * workers; }
+  need[FOOD] = n * (NEED.FOOD + COMFORT.FOOD); need[BAS] = n * (NEED.BAS + COMFORT.BAS); need[LS] = n * cw.lsNeed;
+  return { lines, need, staple };
+}
+// what a deposit or a stretch of land is worth to the mother world: what it could yield at home prices, but no more than a fifth of what home spends on that good in a year
+function worth(mw, cw, s, nat) { const cap = cw.nat[nat] || 0; return cap > 0 ? Math.min(cap * mw.pe[s.o], 0.2 * mw.dem[s.o] * TPY) : 0; }
+function pickTarget(g, w) {
+  const W = g.worlds, n = W.length, D = g.map.D; let best = null, bs = 0;
+  for (const c of W) {
+    if (c.on || c.claimed) continue; const d = D[w.i * n + c.i]; if (d < 1 || d > REACH) continue;
+    let v = worth(w, c, SECT[si.FARM], "land");
+    for (const [id, nat] of STAPLES) v += worth(w, c, SECT[si[id]], nat);
+    v *= (c.lsNeed > 0 ? 0.5 : 1) * (0.5 + g.rng()) / d;
+    if (v > bs) { bs = v; best = c; }
+  }
+  return best;
+}
+function plantColony(g, mw, cw, n, kit, scale) {
+  const p0 = popOf(mw), perHead = (mw.pool.hh.m + mw.own.hh.m + mw.f.reduce((s, f) => s + f.hh.m, 0)) / p0;
+  cw.mother = mw.i; cw.pol = mw.pol; cw.claimed = false; settle(g, cw);
+  cw.pe.set(mw.pe); cw.pl.set(mw.pl); cw.p.set(mw.p); cw.wbar = mw.wbar;
+  const workers = n * PART;
+  for (const [id, sh] of kit.lines) { const f = cw.f[si[id]], s = SECT[si[id]]; f.K = sh * workers; f.bv = f.K * (s.kit[0] * mw.pe[MAC] + s.kit[1] * mw.pe[HVY]); f.wage = mw.wbar; f.rr = RHO; }
+  // the settlers and their purses leave the mother's workless; the state sends money with them for the first owners and the colony's chest
+  const pm = mw.pool.hh.m * n / mw.pool.N; mw.pool.N -= n; mw.pool.hh.m -= pm;
+  cw.pool.N = n * (1 - OWN_SHARE); cw.own.N = n * OWN_SHARE; cw.pool.hh.m = pm * (1 - OWN_SHARE); cw.own.hh.m = pm * OWN_SHARE;
+  const grant = Math.min(0.2 * mw.st.cash, n * perHead * 2); mw.st.cash -= grant; cw.own.hh.m += 0.5 * grant; cw.st.cash += 0.5 * grant;
+  for (const k of [FOOD, BAS, LS]) { cw.st.store[k] = kit.need[k] * scale; cw.st.rate[k] = cw.st.store[k] / TPY; }
+  cw.pop = n; cw.qol = 0.5;
+  linkWorlds(g);
+  const leg = mw.mer.legs.find(l => l.b === cw.i); if (leg) { leg.sub = SUBSIDY_HULL; leg.subBy = mw.i; leg.subUntil = g.t + SUBSIDY_YEARS * TPY; }
+  say(g, "colony", cw.i, `${mw.name} plants a colony of ${Math.round(n / 1000)} thousand on ${cw.name}` + (kit.staple ? ` (${SECT[si[kit.staple]].name.toLowerCase()})` : ""));
+}
+// a daughter colony already standing when the story opens
+export function firstDaughter(g, mw, n) {
+  const c = pickTarget(g, mw); if (!c) return null;
+  plantColony(g, mw, c, n, kitFor(c, mw, n), 1); return c;
+}
+function colonise(g, w) {
+  const st = w.st, m = w.mer;
+  if (!w.col) {
+    if (w.pop < COLONY_POP || g.t < w.colWait || m.H <= 0) return;
+    const c = pickTarget(g, w); if (!c) { w.colWait = g.t + 5 * TPY; return; }
+    const kit = kitFor(c, w, COLONY_MAX); c.claimed = true;
+    w.col = { target: c.i, kit, need: kit.need, have: new Float64Array(G), since: g.t };
+    return;
+  }
+  const c = w.col, cw = g.worlds[c.target], d = g.map.D[w.i * g.worlds.length + cw.i];
+  let fill = 1, tons = 0; for (let k = 0; k < G; k++) if (c.need[k] > 0) { fill = Math.min(fill, c.have[k] / c.need[k]); tons += c.need[k]; }
+  if (fill < 0.1) return;
+  // sail with what is ready once it would make at least the smallest expedition, or once all is ready; the ships are chartered from the home house
+  const hullAll = (tons + COLONY_MAX * BERTH) / PAYLOAD[d], avail = 0.8 * m.H, scale = Math.min(fill, avail / hullAll, 0.5 * w.pool.N / COLONY_MAX);
+  const n = COLONY_MAX * scale; if (n < COLONY_MIN || (fill < 0.98 && g.t - c.since < 10 * TPY)) return;
+  const hull = hullAll * scale, crew = w.f[CREW], per = CREW_PER_TON * (crew.wage || w.wbar) + (1 / SHIP_LIFE + RHO) * DT * (m.H > 0 ? m.bv / m.H : w.pe[HUL]) + FUEL_PER_JUMP * d * w.pe[FUL];
+  const fee = Math.min(st.cash * 0.5, hull * per * 2 * 1.5); st.cash -= fee; m.cash += fee; m.subs = (m.subs || 0) + fee; m.charter = hull;
+  for (let k = 0; k < G; k++) c.have[k] = Math.max(0, c.have[k] - c.need[k] * scale);
+  plantColony(g, w, cw, n, c.kit, scale);
+  // what was bought and not sent is sold back through the state's stores
+  for (let k = 0; k < G; k++) if (c.have[k] > 0) { st.store[k] += c.have[k]; st.rate[k] = st.store[k] / TPY; }
+  w.col = null; w.colWait = g.t + 3 * TPY;
+}
+
+// ---------- war ----------
+const strength = p => p.navy * (0.3 + 0.7 * p.ready);
+function border(g, p, q) {   // q's world nearest to any of p's, by preference not its capital
+  const W = g.worlds, n = W.length, D = g.map.D; let best = null, bd = 99;
+  for (const a of g.open) if (W[a].pol === p.i) for (const b of g.open) if (W[b].pol === q.i) { const d = D[a * n + b] + (b === q.cap ? 0.5 : 0); if (d < bd) { bd = d; best = W[b]; } }
+  return { w: best, d: bd };
+}
+function endWar(g, p, q, text) {
+  const W = g.worlds; for (const a of g.open) if (W[a].block === p.i || W[a].block === q.i) W[a].block = -1;
+  p.war = q.war = null; p.truce = q.truce = g.t + TRUCE_YEARS * TPY; say(g, "peace", p.cap, text);
+}
+function takeWorld(g, p, q, w) {
+  const W = g.worlds; w.block = -1;
+  const all = w.i === q.cap ? g.open.filter(a => W[a].pol === q.i) : [w.i];
+  for (const a of all) { const x = W[a]; x.pol = p.i; x.mother = p.cap; x.block = -1; if (x.col) { W[x.col.target].claimed = false; x.col = null; } }
+  for (const f of w.f) { f.K *= 0.9; f.bv *= 0.9; } w.sick = Math.max(w.sick || 0, 0.02 * DT); w.fx.push({ until: g.t + TPY, kind: "sack" });
+  if (w.i === q.cap) {
+    p.navy += 0.5 * q.navy; q.navy = 0; q.alive = false; W[q.cap].navyCrew = 0;
+    say(g, "conquest", w.i, `${w.name} falls: the ${q.name} is no more, and its ${all.length} world${all.length > 1 ? "s" : ""} pay tribute to the ${p.name}`);
+    endWar(g, p, q, `The war ends with the fall of ${w.name}`);
+  } else say(g, "conquest", w.i, `${w.name} yields to the ${p.name} after a blockade`);
+}
+function wars(g) {
+  const P = g.pols, W = g.worlds;
+  for (const p of P) {
+    if (!p.alive || !p.war || p.war.lead !== true) continue;
+    const q = P[p.war.foe], war = p.war, sp = strength(p), sq = strength(q), tw = W[war.target];
+    // the fleets meet off the target world every fortnight
+    const lp = Math.min(p.navy, BATTLE_LOSS * sq), lq = Math.min(q.navy, BATTLE_LOSS * sp); p.navy -= lp; q.navy -= lq; war.lost += lp; war.sunk += lq;
+    if (strength(p) > 1.5 * strength(q) && p.navy > 0) {
+      if (tw.block !== p.i) { tw.block = p.i; war.siege = g.t; say(g, "blockade", tw.i, `The ${p.name} blockades ${tw.name}`); }
+      else if (g.t - war.siege >= SIEGE_YEARS * TPY) {
+        takeWorld(g, p, q, tw);
+        if (p.war) { const nb = border(g, p, q); if (nb.w) { war.target = nb.w.i; war.siege = 0; } else endWar(g, p, q, "Peace"); }
+      }
+    } else if (tw.block === p.i) { tw.block = -1; say(g, "relief", tw.i, `The blockade of ${tw.name} is broken`); }
+    if (!p.war) continue;
+    const age = (g.t - war.since) / TPY;
+    if (p.navy <= 0 || strength(q) > 3 * strength(p) || (age > 3 && g.rng() < 0.3 * DT)) {
+      // the attacker is spent: peace, each keeping what it holds; a beaten attacker pays
+      if (strength(q) > 2 * strength(p)) { const pay = 0.2 * W[p.cap].st.cash; W[p.cap].st.cash -= pay; W[q.cap].st.cash += pay; endWar(g, p, q, `The ${p.name} sues for peace and pays the ${q.name} an indemnity`); }
+      else endWar(g, p, q, `The ${p.name} and the ${q.name} make peace`);
+    }
+  }
+  if (g.t % TPY !== 0) return;
+  for (const p of P) {
+    if (!p.alive || p.war || g.t < p.truce || p.navy <= 0) continue;
+    for (const q of P) {
+      if (q === p || !q.alive || q.war || g.t < q.truce) continue;
+      const b = border(g, p, q); if (!b.w || b.d > 2 * REACH) continue;
+      const ratio = Math.max(0.25, Math.min(4, strength(p) / (strength(q) + 1)));
+      if (g.rng() < WAR_CHANCE * ratio) {
+        p.war = { foe: q.i, lead: true, target: b.w.i, since: g.t, siege: 0, lost: 0, sunk: 0 }; q.war = { foe: p.i, lead: false, since: g.t }; p.wars++; q.wars++;
+        say(g, "war", b.w.i, `The ${p.name} goes to war with the ${q.name} over ${b.w.name}`); break;
+      }
+    }
+  }
+}
+
+// ---------- fortune ----------
+function fortune(g, w) {
+  const r = g.rng, R = EVENT_RATE;
+  for (let i = w.fx.length - 1; i >= 0; i--) { const e = w.fx[i]; if (g.t >= e.until) { if (e.kind === "plague" || e.kind === "sack") w.sick = 0; else if (e.kind === "blight") delete w.shock[e.line]; else if (e.kind === "boom") w.fert = 1; w.fx.splice(i, 1); } }
+  if (w.pop < 1000) return;
+  const x = r();
+  if (x < R.plague * DT) {
+    if (w.sick > 0) return; const kill = 0.05 + 0.35 * r() * r(), yrs = 1 + r.int(3);
+    w.sick = 1 - (1 - kill) ** (1 / (yrs * TPY)); w.fx.push({ until: g.t + yrs * TPY, kind: "plague" });
+    say(g, "plague", w.i, `Plague on ${w.name}: about ${Math.round(kill * 100)}% will die over ${yrs} year${yrs > 1 ? "s" : ""}`);
+  } else if (x < (R.plague + R.blight) * DT) {
+    const line = w.f[si.FARM].L > 0 ? "FARM" : "HYD"; if (w.shock[line]) return; const cut = 0.3 + 0.4 * r(), yrs = 1 + r.int(3);
+    w.shock[line] = cut; w.fx.push({ until: g.t + yrs * TPY, kind: "blight", line });
+    say(g, "blight", w.i, `Blight on ${w.name}: ${line === "FARM" ? "harvests" : "the hydroponics halls"} yield ${Math.round(cut * 100)}% for ${yrs} year${yrs > 1 ? "s" : ""}`);
+  } else if (x < (R.plague + R.blight + R.strike) * DT) {
+    const [id, nat] = r.pick(STAPLES.slice(0, 5)), add = id === "PETR" ? r.logu(1e8, 5e9) : id === "SPIC" ? (w.cl < 2 ? r.logu(3e6, 5e7) : 0) : r.logu(1e6, 5e7);
+    if (add <= 0) return; w.nat[nat] = (w.nat[nat] || 0) + add;
+    say(g, "strike", w.i, `A strike on ${w.name}: new ${SECT[si[id]].name.toLowerCase()} are opened`);
+  } else if (x < (R.plague + R.blight + R.strike + R.boom) * DT) {
+    if (w.fert > 1) return; w.fert = 2; w.fx.push({ until: g.t + 15 * TPY, kind: "boom" });
+    say(g, "boom", w.i, `A generation of large families begins on ${w.name}`);
+  } else if (x < (R.plague + R.blight + R.strike + R.boom + R.quake) * DT) {
+    const hit = 0.05 + 0.2 * r(); for (const f of w.f) { f.K *= 1 - hit; f.bv *= 1 - hit; }
+    w.sick = Math.max(w.sick || 0, 1 - 0.99 ** (1 / TPY) ** 1); w.fx.push({ until: g.t + TPY, kind: "sack" });
+    say(g, "quake", w.i, `Catastrophe on ${w.name}: ${Math.round(hit * 100)}% of its works are destroyed`);
+  }
+}
+
+// ---------- after the fortnight's work: tribute, subsidies, expeditions, war, fortune ----------
+export function affairs(g) {
+  const W = g.worlds;
+  for (const a of g.open.slice()) {
+    const w = W[a], st = w.st;
+    if (w.mother >= 0 && W[w.mother].on && st.take > 0) { const t = Math.min(st.cash, TRIBUTE * st.take); st.cash -= t; W[w.mother].st.cash += t; w.tribute = t; }
+    st.take = 0;
+    // the promised ship on each colony run
+    for (const leg of w.mer.legs) if (leg.sub > 0 && g.t < leg.subUntil) {
+      const sw = W[leg.subBy], per = CREW_PER_TON * (w.f[CREW].wage || w.wbar) + (1 / SHIP_LIFE + RHO) * DT * (w.mer.H > 0 ? w.mer.bv / w.mer.H : w.pe[HUL]) + FUEL_PER_JUMP * leg.d * w.pe[FUL];
+      const pay = Math.min(0.2 * sw.st.cash, leg.sub * per); sw.st.cash -= pay; w.mer.cash += pay; w.mer.subs = (w.mer.subs || 0) + pay;
+    }
+    if ((g.t + a) % 13 === 0) colonise(g, w);
+    fortune(g, w);
+  }
+  wars(g);
+}

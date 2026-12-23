@@ -1,0 +1,2 @@
+{ "name": "space-economy", "private": true, "type": "module", "version": "0.1.0",
+  "scripts": { "test": "node tests/check.js", "build": "node build.js" } }
