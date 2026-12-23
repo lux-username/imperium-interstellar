@@ -41,7 +41,7 @@ No build step and no dependencies. The page loads the same plain modules the tes
 - **Trade.** One merchant house per settled world, single jumps of up to three parsecs. A house buys where goods are cheap, carries them, and sells where they are dear, as long as the difference pays for crew, fuel, port hands and the ships themselves. It pays no more for a new hull than a hull is worth by what its ships have earned or, with the holds full, by the margins on offer. Ships the state keeps on a colony run sail anyway, so they fill up with whatever pays.
 - **States.** A crowded home world buys a colony's outfit at market, charters hulls, and plants a settlement. The expedition is no bigger than the ships can carry or than the mother world's market for its staple can take (a quarter of what the mother buys in a year). The settlers land as the hands of the works they brought, with half a year's wages from the state; where air must be made, the works is sized for all of them and lands with two months of air in its tanks. An expedition that cannot sail within fifteen years is given up. It pays for a ship on the colony run for 50 years and takes half the colony's port and customs income for good. Capitals keep a navy; neighbours of similar strength sometimes go to war, with battles, blockades, conquest or a treaty and a truce.
 - **Fortune.** Plague, failed harvests, catastrophes, generations of large families, and new strikes of ore.
-- **Scenarios** change only where things start: which home worlds, how crowded, how many ships, and one young colony of 200 thousand beside each home world. The rules are the same in all four.
+- **Scenarios** change only where things start: which home worlds, how crowded, how many ships, and one young colony of 200 thousand beside each home world. The rules are the same in all five.
 
 ## Numbers
 
@@ -77,7 +77,7 @@ Sources for the checked lines: Reserve Bank of Australia conference paper on ste
 - Prices are calm on home worlds (a typical fortnight moves food 1%, manufactures a few per cent) but livelier at colonies: on a colony of under ten million a typical fortnight moves food and manufactures by about a fifth, and in one fortnight in twenty a price doubles or halves, because cargoes land in lumps.
 - Fleets and yards boom and bust.
 - Deaths are faster than the number Lukas gave: a world with no food or air at all empties in about a year, against his "one in ten per five years at most". Left as it is because airless people living for decades without air would be unbelievable; his to overrule.
-- Wars break out by chance, more often the more worlds two states hold within two jumps of each other and the stronger the attacker: three to eight wars in 300 years in Three crowns, none in Rim and hub, where the two states never grow that close. They are tested only by running them, not by any check of who should win.
+- Wars break out by chance, more often the more worlds two states hold within two jumps of each other and the stronger the attacker: three to eight wars in 300 years in Three crowns, five or six in The marches, none in Rim and hub, where the two states never grow that close. They are tested only by running them, not by any check of who should win.
 
 ### Rules that are judgement calls rather than markets
 

@@ -19,6 +19,8 @@ export const SCENARIOS = [
     cores: [{ at: [0.42, 0.5], crowd: 0.5, hull: 2e6 }, { at: [0.58, 0.5], crowd: 0.4, hull: 2e6, same: 0, size: 6 }] },
   { id: "rim", name: "Rim and hub", blurb: "A rich hub in one corner and a poorer rival across the quadrant, with everything worth having in between.",
     cores: [{ at: [0.15, 0.15], crowd: 1.5, hull: 6e6 }, { at: [0.85, 0.85], crowd: 0.8, hull: 2e6, size: 7 }] },
+  { id: "marches", name: "The marches", blurb: "Two crowded rival crowns a few jumps apart in the middle of the quadrant. Every colony either plants is on the other's doorstep.",
+    cores: [{ at: [0.36, 0.42], crowd: 1.4, hull: 4e6 }, { at: [0.64, 0.58], crowd: 1.4, hull: 4e6 }] },
 ];
 export const MONEY_PER_HEAD = 2000;    // the size of a Credit: money in the starting worlds per person
 export const FEED = 0.5;               // tons of farm produce a person takes a year, needs and table together, when counting what land feeds
