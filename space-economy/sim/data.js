@@ -98,6 +98,7 @@ export const PANTRY = 0.2;         // how fast a household's want or plenty show
 export const RELEASE = 0.25;        // share of its warehouse a producer puts on sale each fortnight
 export const STOCK_TICKS = 4;      // fortnights of materials a plant tries to hold
 export const PLANT_SPREAD = 1;     // plants differ: half run when a hand brings in just the wage, all when it brings in (1 + this) times the wage
+export const SHIFT = 0.5;          // what a hand on an extra shift makes, as a share of a regular hand
 export const WORK_CAP = 2;         // fortnights of costs a firm keeps as working money
 
 // ---------- ships and trade ----------

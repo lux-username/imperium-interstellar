@@ -1,7 +1,7 @@
 // One world's economy for one fortnight: work, wages, bids, the market, production, payouts, people.
 // Money only ever moves between holders; nothing is created or destroyed here.
 import { G, gi, SECT, NS, si, TPY, DT, SCALE_EXP, DEPREC, PART, NEED, COMFORT, LUXURY, SPEND, OWN_SHARE, SAVE, RHO, SUBS_LAND, TAX,
-  STATE_SPEND, GROW_MAX, LEAVE_NEED, LEAVE_COMF, DIE_BASE, MATCH, QUIT, WAGE_ADJ, LAYOFF, HIRE, EXPECT, PANTRY, WORK_CAP, RELEASE, STOCK_TICKS, PLANT_SPREAD, BUILD, BIRTH_COMF } from "./data.js";
+  STATE_SPEND, GROW_MAX, LEAVE_NEED, LEAVE_COMF, DIE_BASE, MATCH, QUIT, WAGE_ADJ, LAYOFF, HIRE, EXPECT, PANTRY, WORK_CAP, RELEASE, STOCK_TICKS, PLANT_SPREAD, BUILD, BIRTH_COMF, SHIFT } from "./data.js";
 
 const FOOD = gi.FOOD, WAT = gi.WAT, LS = gi.LS, MAC = gi.MAC, HVY = gi.HVY, SVC = gi.SVC, PRT = gi.PRT, BAS = gi.BAS, ARM = gi.ARM;
 const CREW = si.CREW, PORT = si.PORT, FARM = si.FARM;
@@ -36,6 +36,9 @@ function moveWorkers(fromHH, fromL, toHH, dL) { // money goes with the people
 
 // Plants differ in efficiency, so the share of a line's workplaces worth running rises smoothly with what a hand brings in over the wage.
 const share = a => Math.max(0, Math.min(1, 0.5 + (a - 1) / (2 * PLANT_SPREAD)));
+// A plant can be worked past its places, by extra shifts: each hand beyond them makes SHIFT of what a regular hand makes, and there is room for as many again.
+const extra = a => Math.max(0, Math.min(1, (SHIFT * a - 1) / PLANT_SPREAD));
+const handsOf = f => Math.min(f.L, f.K) + SHIFT * Math.max(0, Math.min(f.L - f.K, f.K));
 
 // ---------- plans: what each line can pay and how many hands it wants ----------
 export function plan(w) {
@@ -54,10 +57,10 @@ export function plan(w) {
       const cap = w.nat[sec.nat] * DT * (w.shock[sec.id] || 1);
       if (cap <= 0 || va <= 0) { f.Ld = 0; f.avp = 0; mp = 0; }
       else {
-        f.avp = f.L > 0 ? va * cap * (1 - Math.exp(-y * f.L / cap)) / f.L : va * y; mp = va * y * Math.exp(-y * f.L / cap);
-        f.Ld = f.K * share(mp / wref);    // the last ton gets dearer as the land or deposit fills
+        const Le = handsOf(f); f.avp = f.L > 0 ? va * cap * (1 - Math.exp(-y * Le / cap)) / f.L : va * y; mp = va * y * Math.exp(-y * Le / cap);
+        f.Ld = f.K * (share(mp / wref) + extra(mp / wref));    // the last ton gets dearer as the land or deposit fills
       }
-    } else { f.avp = Math.max(0, va * y); mp = va * y; f.Ld = f.K * share(f.avp / wref); }
+    } else { mp = va * y; f.avp = Math.max(0, mp * (f.L > 0 ? handsOf(f) / f.L : 1)); f.Ld = f.K * (share(mp / wref) + extra(mp / wref)); }
     f.r = kitP > 0 ? (mp - wref) * TPY / kitP - DEPREC : -1;
     f.c = cin + (f.avp > 0 ? wref * va / f.avp : 0);                    // what a ton costs to make, materials and pay: below this the firm holds its stock back
     if (f.out > 0 || f.q > 0) { const on = sec.o === SVC || sec.o === PRT ? f.q : f.out * RELEASE; f.Ld *= Math.max(0, Math.min(1, (3 - on / (f.sal + 1e-9 * on)) / 2)); }   // goods (or hours) standing unsold against what sells slow the line
@@ -115,7 +118,7 @@ export function labour(w) {
   for (let s = 0; s < NS; s++) {
     const f = F[s]; if (f.L <= 0 && f.Ld <= 0) continue;
     if (f.V > 1e-9 * (f.Ld + 1)) {
-      if (f.wage < f.avp) f.wage = Math.min(f.avp, f.wage * (1 + WAGE_ADJ * Math.min(1, f.V / Math.max(f.Ld, 1e-9))));
+      if (f.wage < f.avp) f.wage = Math.min(f.avp, f.wage * (1 + WAGE_ADJ * Math.min(1, f.V / HIRE / Math.max(f.Ld, 1e-9))));
       if (f.wage < plotVal && w.plotShare > 0.5 && f.avp > plotVal) f.wage = Math.min(f.avp, 1.05 * plotVal);   // where most can live off the land, a line that wants hands offers what a plot is worth, if it can earn it
     }
     else if (u > 0) f.wage *= 1 - WAGE_ADJ * Math.min(1, u);
@@ -291,7 +294,7 @@ export function clear(w) {
 }
 
 function outputOf(w, s, f) {
-  const sec = SECT[s], L = Math.min(f.L, f.K);
+  const sec = SECT[s], L = handsOf(f);
   if (sec.nat) { const cap = w.nat[sec.nat] * DT * (w.shock[sec.id] || 1); return cap > 0 ? cap * (1 - Math.exp(-f.y * L / cap)) : 0; }
   return f.y * L;
 }
