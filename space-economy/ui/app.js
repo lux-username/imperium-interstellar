@@ -16,7 +16,7 @@ const GROUPS = [
 ];
 const PLOTS = { name: "Plots: living off the land", col: "#7d8a6b" };
 const GROUP_OF = SECT.map(s => GROUPS.findIndex(gr => gr.ids.includes(s.id)));
-const EV_COL = { colony: "#e0a33a", abandon: "#6b7385", war: "#d9654f", blockade: "#d9654f", conquest: "#d9654f", relief: "#6fbfa6", peace: "#6fbfa6", plague: "#c77fd0", blight: "#b7a56a", quake: "#b7a56a", boom: "#7fbf6a", strike: "#5fb3c9" };
+const EV_COL = { colony: "#e0a33a", abandon: "#6b7385", war: "#d9654f", blockade: "#d9654f", conquest: "#d9654f", revolt: "#d9654f", relief: "#6fbfa6", peace: "#6fbfa6", plague: "#c77fd0", blight: "#b7a56a", quake: "#b7a56a", boom: "#7fbf6a", strike: "#5fb3c9" };
 const MODES = [
   { id: "flags", name: "Flags" }, { id: "people", name: "People" }, { id: "living", name: "Living standard" }, { id: "wages", name: "Wages" },
   { id: "trade", name: "Trade" }, { id: "moves", name: "Migration" }, { id: "work", name: "Livelihood" }, { id: "price", name: "Prices" }, { id: "planet", name: "Planets" },
@@ -167,7 +167,7 @@ function drawTrend() {
   x.fillStyle = "#909aad"; x.font = '10.5px "IBM Plex Sans", sans-serif'; x.textAlign = "center"; x.textBaseline = "alphabetic"; for (let y = 0; y <= S.span; y += 50) x.fillText(y, X(y), H - 2);
   const line = (arr, max, col, fill) => { x.beginPath(); arr.forEach((v, i) => { const py = bot - (bot - top) * v / max; i ? x.lineTo(X(i), py) : x.moveTo(X(i), py); }); x.strokeStyle = col; x.lineWidth = 1.6; x.stroke(); if (fill) { x.lineTo(X(n - 1), bot); x.lineTo(X(0), bot); x.closePath(); x.fillStyle = fill; x.fill(); } };
   line(pops, pm, "#e8e2d2", "rgba(232,226,210,.07)"); line(tons, tm, "#e0a33a");
-  for (const ev of g.events) { if (!["war", "conquest", "colony", "abandon", "peace"].includes(ev.kind)) continue; x.fillStyle = EV_COL[ev.kind]; x.fillRect(X(ev.t / TPY) - 1, bot - (ev.kind === "colony" || ev.kind === "abandon" ? 4 : 9), 2, ev.kind === "colony" || ev.kind === "abandon" ? 4 : 9); }
+  for (const ev of g.events) { if (!["war", "conquest", "revolt", "colony", "abandon", "peace"].includes(ev.kind)) continue; x.fillStyle = EV_COL[ev.kind]; x.fillRect(X(ev.t / TPY) - 1, bot - (ev.kind === "colony" || ev.kind === "abandon" ? 4 : 9), 2, ev.kind === "colony" || ev.kind === "abandon" ? 4 : 9); }
   x.strokeStyle = "#e0a33a"; x.lineWidth = 1; x.beginPath(); x.moveTo(X(S.year), 2); x.lineTo(X(S.year), bot); x.stroke();
   x.textAlign = "left"; x.textBaseline = "top"; x.fillStyle = "#e8e2d2"; x.fillText(`People ${fmt(pops[Math.min(S.year, n - 1)])}`, 10, 1); x.fillStyle = "#e0a33a"; x.fillText(`Cargo ${fmt(tons[Math.min(S.year, n - 1)])} tons a year`, 130, 1);
   x.fillStyle = "#909aad"; x.textAlign = "right"; x.fillText("ticks: colonies founded and lost (short), wars and treaties (tall)", W - 10, 1);

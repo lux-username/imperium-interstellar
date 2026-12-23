@@ -1,7 +1,7 @@
 // States: ports, colonies, tribute, fleets and war. And fortune: plagues, blights, strikes, booms and quakes.
 // A state has only its treasury. Whatever it wants it buys in its own market like anyone else, or pays someone to do.
 import { G, NS, SECT, gi, si, TPY, DT, RHO, SCALE_EXP, PART, OWN_SHARE, STATE_SPEND, WORK_CAP, BUILD, NEED, COMFORT, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, LIGHTER, BERTH,
-  COLONY_MIN, COLONY_MAX, COLONY_HOLD, COLONY_POP, SUBSIDY_YEARS, SUBSIDY_HULL, TRIBUTE, DEFENCE, DEFENCE_WAR, ARM_PER_TON, WAR_CHANCE, BATTLE_LOSS, SIEGE_YEARS, TRUCE_YEARS, EVENT_RATE } from "./data.js";
+  COLONY_MIN, COLONY_MAX, COLONY_HOLD, COLONY_POP, SUBSIDY_YEARS, SUBSIDY_HULL, TRIBUTE, DEFENCE, DEFENCE_WAR, ARM_PER_TON, WAR_CHANCE, BATTLE_LOSS, SIEGE_YEARS, TRUCE_YEARS, REVOLT, EVENT_RATE } from "./data.js";
 import { openWorld, popOf, offerFree, moneyOf } from "./econ.js";
 import { newHouse, linkWorlds } from "./trade.js";
 
@@ -275,6 +275,17 @@ function wars(g) {
         say(g, "war", b.w.i, `The ${p.name} goes to war with the ${q.name} over ${b.w.name}`); break;
       }
     }
+  }
+  // A daughter world grown large enough to stand alone may throw off the tribute: the likelier, the nearer it has come to its mother's size.
+  // Its own daughters go with it, and so do the squadrons its people man. What follows between the two states is ordinary rivalry.
+  for (const a of g.open.slice()) {
+    const w = W[a], p = P[w.pol]; if (!p || !p.alive || p.cap === a || w.mother < 0 || !(w.tribute > 0) || w.pop < COLONY_POP || w.block >= 0) continue;
+    const cap = W[p.cap]; if (g.rng() >= REVOLT * Math.min(1, w.pop / cap.pop)) continue;
+    let all = 0; for (const b of g.open) if (W[b].pol === p.i) all += W[b].pop;
+    const q = newPolity(g, w), kin = [a]; for (let i = 0; i < kin.length; i++) for (const b of g.open) if (W[b].mother === kin[i] && W[b].pol === p.i && b !== p.cap && !kin.includes(b)) kin.push(b);
+    let mine = 0; for (const b of kin) { const x = W[b]; x.pol = q.i; mine += x.pop; } w.mother = -1; w.tribute = 0;
+    const ships = p.navy * mine / all; p.navy -= ships; q.navy += ships; q.truce = p.truce = Math.max(p.truce, g.t + TPY);
+    say(g, "revolt", a, `${w.name} throws off the tribute to the ${p.name}${kin.length > 1 ? ` and takes ${kin.length - 1} daughter world${kin.length > 2 ? "s" : ""} with it` : ""}: the ${q.name} is proclaimed`);
   }
 }
 

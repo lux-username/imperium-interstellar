@@ -77,7 +77,7 @@ Sources for the checked lines: Reserve Bank of Australia conference paper on ste
 - Prices are calm on home worlds (a typical fortnight moves food 1%, manufactures a few per cent) but livelier at colonies: on a colony of under ten million a typical fortnight moves food and manufactures by about a fifth, and in one fortnight in twenty a price doubles or halves, because cargoes land in lumps.
 - Fleets and yards boom and bust.
 - Deaths are faster than the number Lukas gave: a world with no food or air at all empties in about a year, against his "one in ten per five years at most". Left as it is because airless people living for decades without air would be unbelievable; his to overrule.
-- Wars break out by chance, more often the more worlds two states hold within two jumps of each other and the stronger the attacker: three to eight wars in 300 years in Three crowns, five or six in The marches, none in Rim and hub, where the two states never grow that close. They are tested only by running them, not by any check of who should win.
+- Wars break out by chance, more often the more worlds two states hold within two jumps of each other and the stronger the attacker. A daughter world of fifty million or more may throw off the tribute and found a state of its own, the likelier the nearer it is to its mother's size; a conquered home world usually does so within a few years. Over 300 years this gives several wars and revolts in Three crowns, The marches and most Rim and hub histories; in the two one-state scenarios colonies stay too small beside the mother for a revolt to be likely, and none happened in six histories. Wars are tested only by running them, not by any check of who should win.
 
 ### Rules that are judgement calls rather than markets
 

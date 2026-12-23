@@ -134,4 +134,5 @@ export const BUILD = 0.2;          // owners enlarge a paying line by at most th
 export const BIRTH_COMF = 0.7;     // families stop growing when fewer than this share of their comforts are met
 export const LAND_PULL = 0.5;      // how much free land for the taking counts with those choosing where to go, against a whole good life (1)
 export const COLONY_POP = 5e7;     // a world this large will send out expeditions of its own
+export const REVOLT = 0.3;          // yearly chance that a daughter world as large as its mother throws off the tribute; less in proportion as it is smaller
 export const TRUCE_YEARS = 20;     // peace holds at least this long after a war
