@@ -51,7 +51,7 @@ Numbers Lukas set or accepted: home worlds start up to 1.5 times as crowded as t
 
 ### Output per worker, against the world we know
 
-Tons a worker makes in a year. Four lines were checked against published figures in December 2026; the rest are round numbers from memory and say so.
+Tons a worker makes in a year. Seven lines were checked against published figures in December 2026; for farms, wells and waterworks no usable published figure was found, and those are round numbers from memory.
 
 | Line of work | Here | Comparison | Checked |
 |---|---|---|---|
@@ -60,15 +60,15 @@ Tons a worker makes in a year. Four lines were checked against published figures
 | Shipyards | 20 | a new yard needs 100 to 150 man-hours a compensated gross ton, about 12 to 18 tons a worker-year; the best yards approach 10 man-hours, about 180 | yes |
 | Port | 6,000 | seaports average about 62,000 to 65,000 tons an employee (UN port scorecard, 2015 to 2020). Ours is a tenth of that on purpose: the cargo is also lifted to and from orbit | yes |
 | Farms | 60 | a few tons on smallholdings; several hundred on mechanised grain farms | from memory |
-| Hydroponics | 15 | greenhouse growers, some tens of tons | from memory |
+| Hydroponics | 15 | Dutch greenhouse tomatoes reached 20 kg a man-hour by 1968, some 36 tons a worker-year; ours grows staple food, not tomatoes | yes |
 | Wells and refineries | 800 | oil and gas, some thousands | from memory |
 | Waterworks | 80,000 | water utilities, around a hundred thousand | from memory |
-| Machine works | 25 | vehicle and machinery plants, 10 to 40 | from memory |
-| Water a person uses | 20 a year | household use, 20 to 100 | from memory |
+| Machine works | 25 | car makers turn out 7 to 15 vehicles an employee across a whole national industry, and 60 to 165 at a single assembly plant: roughly 10 to 250 tons | yes |
+| Water a person uses | 20 a year | 50 litres a day (18 tons a year) is the basic-needs benchmark; rich countries use 115 to 340 litres a day (42 to 124 tons) | yes |
 
 Rare metals, radioactives, crystals, spices, medicine and electronics are small-tonnage, high-labour goods by design (1.5 to 15 tons a worker), so that they are worth carrying between stars.
 
-Sources for the checked lines: Reserve Bank of Australia conference paper on steel productivity (1995); an S&P Global note on Chinese steel employment (2016); United States Minerals Yearbooks of the 1930s; a maritime-strategy textbook chapter on shipyard productivity; the United Nations port performance scorecard newsletters for 2020 and 2021.
+Sources for the checked lines: Reserve Bank of Australia conference paper on steel productivity (1995); an S&P Global note on Chinese steel employment (2016); United States Minerals Yearbooks of the 1930s; a maritime-strategy textbook chapter on shipyard productivity; the United Nations port performance scorecard newsletters for 2020 and 2021; an International Society for Horticultural Science article on Dutch greenhouse labour; European car-plant productivity surveys; national and European Environment Agency household water statistics.
 
 ## What is known to be weak
 
