@@ -1,7 +1,7 @@
 // Merchant houses, their ships, and the people who take passage on them.
 // A house belongs to the owners of its home world. It works single jumps out and back: buy at one end, sell at the other a fortnight later.
 // It scales each cargo up while the cargo pays and down while it does not; it knows only the prices at the two ends of a run.
-import { G, GOODS, gi, si, TPY, DT, RHO, TAX, DUTY, FOREIGN_DUTY, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, FLOW_ADJ, FLOW_SEED, LIGHTER,
+import { G, GOODS, gi, si, TPY, DT, RHO, TAX, DUTY, FOREIGN_DUTY, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, FLOW_ADJ, LIGHTER,
   BERTH, HOUSE_SEED, BUILD, LAND_PULL } from "./data.js";
 import { offerFree, soldShare } from "./econ.js";
 
@@ -54,15 +54,16 @@ export function tradeBids(g) {
         const src = dir ? wb : wa, dst = dir ? wa : wb, duty = dutyAt(g, dst, a), f = leg.f[dir], hold = leg.hold[dir]; let sum = 0;
         for (const k of CARGO) {
           // the house reckons what a cargo will fetch by the price at the far end, and never above the money it has seen spent on that good there shared over what it means to land
-          // It keeps in mind the size of each line it runs, and scales that with the margin. What it orders this fortnight is that, less half of whatever
+          // It keeps in mind the size of each line it runs, and scales that with the margin. A line that pays is enlarged by three tenths of itself, or of the gap
+          // to what the money seen at the far end would buy at cost, whichever is more: a house brings what it can see will sell, and a new line starts the same way. What it orders this fortnight is that, less half of whatever
           // of its own still stands unsold at the far end: a full warehouse puts off an order, it does not end the line.
           let v = leg.n[dir][k];
           const ps = src.pe[k], ok = !closed && src.off[k] > 0 && ps > 0, pd = Math.min(dst.seen[k] > 0.5 ? dst.pe[k] : Infinity, dst.dem[k] / (v + 1e-9));
           const mg = ok ? (pd * (1 - duty) - ps - oh) / ps : -1;
           // never more than half again what is on sale at the near end (as much of it as the ports can load), or what the money seen at the far end would buy at cost
           const vmax = ok ? 1.5 * Math.min(src.off[k] / hf, dst.dem[k] / (ps + oh)) : 0;
-          if (v > 0) { v *= 1 + FLOW_ADJ * clamp(mg, -1, 1); if (!ok || v < 1e-3) v = 0; }
-          else if (mg > 0.1 && Hfree > 0 && hold[k] <= 0) v = FLOW_SEED * leg.pay * Hfree / (2 * m.legs.length) * Math.min(1, mg);
+          if (v > 0) { v += FLOW_ADJ * clamp(mg, -1, 1) * (mg > 0 ? Math.max(v, vmax / 1.5 - v) : v); if (!ok || v < 1e-3) v = 0; }
+          else if (mg > 0.1 && Hfree > 0 && hold[k] <= 0) v = FLOW_ADJ * Math.min(1, mg) * vmax / 1.5;
           if (v > vmax) v = vmax;
           const line = v; leg.n[dir][k] = v; v = Math.max(0, v - 0.5 * hold[k]);
           if (mg > best) best = mg;
