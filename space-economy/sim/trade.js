@@ -13,7 +13,7 @@ const arr = () => new Float64Array(G);
 export const newHouse = () => ({ cash: 0, fund: 0, H: 0, bv: 0, legs: [], rr: 0, util: 0, out: 0, prof: 0, hbid: 0, hat: -1, charter: 0, tons: 0 });
 
 function newLeg(a, b, d) {
-  return { a, b, d, pay: PAYLOAD[d], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], cb: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
+  return { a, b, d, pay: PAYLOAD[d], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], cb: [arr(), arr()], n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
     hull: 0, tank: 0, fbid: 0, fat: a, pb: [0, 0], pn: [0, 0], oh: 0, sub: 0, subBy: -1, subUntil: 0, vol: 0, pax: 0 };
 }
 
@@ -54,16 +54,19 @@ export function tradeBids(g) {
         const src = dir ? wb : wa, dst = dir ? wa : wb, duty = dutyAt(g, dst, a), f = leg.f[dir], hold = leg.hold[dir]; let sum = 0;
         for (const k of CARGO) {
           // the house reckons what a cargo will fetch by the price at the far end, and never above the money it has seen spent on that good there shared over what it means to land
-          let v = f[k];
-          const ps = src.pe[k], ok = !closed && src.off[k] > 0 && ps > 0, pd = Math.min(dst.seen[k] > 0.5 ? dst.pe[k] : Infinity, dst.dem[k] / (v + hold[k] + 1e-9));
+          // It keeps in mind the size of each line it runs, and scales that with the margin. What it orders this fortnight is that, less half of whatever
+          // of its own still stands unsold at the far end: a full warehouse puts off an order, it does not end the line.
+          let v = leg.n[dir][k];
+          const ps = src.pe[k], ok = !closed && src.off[k] > 0 && ps > 0, pd = Math.min(dst.seen[k] > 0.5 ? dst.pe[k] : Infinity, dst.dem[k] / (v + 1e-9));
           const mg = ok ? (pd * (1 - duty) - ps - oh) / ps : -1;
           // never more than half again what is on sale at the near end (as much of it as the ports can load), or what the money seen at the far end would buy at cost
           const vmax = ok ? 1.5 * Math.min(src.off[k] / hf, dst.dem[k] / (ps + oh)) : 0;
-          if (v > 0) { v *= 1 + FLOW_ADJ * clamp(hold[k] > 2 * v ? -1 : mg, -1, 1); if (!ok || v < 1e-3) v = 0; }
+          if (v > 0) { v *= 1 + FLOW_ADJ * clamp(mg, -1, 1); if (!ok || v < 1e-3) v = 0; }
           else if (mg > 0.1 && Hfree > 0 && hold[k] <= 0) v = FLOW_SEED * leg.pay * Hfree / (2 * m.legs.length) * Math.min(1, mg);
           if (v > vmax) v = vmax;
+          const line = v; leg.n[dir][k] = v; v = Math.max(0, v - 0.5 * hold[k]);
           if (mg > best) best = mg;
-          ROOM[k] = mg > 0.1 && hold[k] <= 2 * v ? vmax - v : 0;
+          ROOM[k] = mg > 0.1 && hold[k] <= 2 * line ? Math.max(0, vmax - line) : 0;
           f[k] = v; sum += v * hf;   // hull is wanted for what the ports can really load
         }
         leg.px[dir] = closed ? 0 : leg.pw[dir] * BERTH;
