@@ -71,12 +71,12 @@ export function stateSettle(g) {
   const W = g.worlds;
   for (const a of g.open) {
     const w = W[a], st = w.st, xb = st.xb;
-    if (w.col) for (let k = 0; k < G; k++) if (xb[k] > 0 && w.tr[k]) { const pay = xb[k] * w.bf[k]; w.col.have[k] += pay / w.p[k]; st.cash -= pay; }
+    if (w.col) for (let k = 0; k < G; k++) if (xb[k] > 0 && w.tr[k]) { const pay = xb[k]; w.col.have[k] += pay / w.p[k]; st.cash -= pay; }
     for (let k = 0; k < G; k++) if (st.sell[k] > 0 && w.tr[k]) { st.cash += st.sell[k] * w.p[k]; st.store[k] -= st.sell[k]; }
     const p = g.pols[w.pol];
     if (p.cap === a) {
-      if (p.abid > 0 && w.tr[ARM]) { const pay = p.abid * w.bf[ARM]; p.arm += pay / w.p[ARM]; st.cash -= pay; }
-      if (p.hbid > 0 && w.tr[HUL]) { const pay = p.hbid * w.bf[HUL]; p.navy += pay / w.p[HUL]; st.cash -= pay; }
+      if (p.abid > 0 && w.tr[ARM]) { const pay = p.abid; p.arm += pay / w.p[ARM]; st.cash -= pay; }
+      if (p.hbid > 0 && w.tr[HUL]) { const pay = p.hbid; p.navy += pay / w.p[HUL]; st.cash -= pay; }
       const use = p.navy * ARM_PER_TON * DT * (p.war ? 10 : 1), got = Math.min(p.arm, use); p.arm -= got;
       p.ready += 0.2 * ((use > 0 ? got / use : 1) - p.ready);
       p.navy *= 1 - DT / SHIP_LIFE; if (p.navy < 1) p.navy = 0;

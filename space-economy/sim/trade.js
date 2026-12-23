@@ -139,15 +139,15 @@ export function tradeSettle(g) {
             if (dst.tr[c]) { const sq = q * soldShare(dst, c, leg.cb[dir][c]), rev = sq * dst.p[c], du = rev * duty; got += rev - du; dst.st.cash += du; dst.st.take += du; dst.imp[c] += sq; hold[c] = q - sq; tons += sq; }
             else hold[c] = q;
           }
-          if (b[c] > 0 && src.tr[c]) { const pay = b[c] * src.bf[c], t = pay / src.p[c]; spent += pay; cargo[c] = t; src.exp[c] += t; }
+          if (b[c] > 0 && src.tr[c]) { const pay = b[c], t = pay / src.p[c]; spent += pay; cargo[c] = t; src.exp[c] += t; }
         }
       }
-      const fw = W[leg.fat]; if (leg.fbid > 0 && fw.tr[FUL]) { const pay = leg.fbid * fw.bf[FUL]; leg.tank += pay / fw.p[FUL]; spent += pay; }
+      const fw = W[leg.fat]; if (leg.fbid > 0 && fw.tr[FUL]) { const pay = leg.fbid; leg.tank += pay / fw.p[FUL]; spent += pay; }
       leg.tank = Math.max(0, leg.tank - FUEL_PER_JUMP * leg.d * leg.hull * leg.ff);
-      for (let e = 0; e < 2; e++) { const pw = e ? wb : wa; if (leg.pb[e] > 0 && pw.tr[PRT]) spent += leg.pb[e] * pw.bf[PRT]; }
+      for (let e = 0; e < 2; e++) { const pw = e ? wb : wa; if (leg.pb[e] > 0 && pw.tr[PRT]) spent += leg.pb[e]; }
       leg.vol += 0.1 * (tons - leg.vol); tonsAll += tons;
     }
-    if (m.hbid > 0) { const yw = W[m.hat]; if (yw.tr[HUL]) { const pay = m.hbid * yw.bf[HUL]; m.H += pay / yw.p[HUL]; m.bv += pay; m.fund -= pay; if (m.fund < 0) m.fund = 0; } }
+    if (m.hbid > 0) { const yw = W[m.hat]; if (yw.tr[HUL]) { const pay = m.hbid; m.H += pay / yw.p[HUL]; m.bv += pay; m.fund -= pay; if (m.fund < 0) m.fund = 0; } }
     m.cash += got - spent; if (m.cash < 0) { g.neg -= m.cash; m.cash = 0; }
     m.tons += 0.1 * (tonsAll - m.tons);
     // the books: what the fleet really earns on what it would cost to replace

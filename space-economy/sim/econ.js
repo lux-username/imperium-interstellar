@@ -1,7 +1,7 @@
 // One world's economy for one fortnight: work, wages, bids, the market, production, payouts, people.
 // Money only ever moves between holders; nothing is created or destroyed here.
 import { G, gi, SECT, NS, si, TPY, DT, SCALE_EXP, DEPREC, PART, NEED, COMFORT, LUXURY, SPEND, OWN_SHARE, SAVE, RHO, SUBS_LAND, TAX,
-  STATE_SPEND, GROW_MAX, LEAVE_NEED, LEAVE_COMF, DIE_BASE, MATCH, QUIT, WAGE_ADJ, LAYOFF, HIRE, EXPECT, PANTRY, WORK_CAP, RELEASE, STOCK_TICKS, PLANT_SPREAD, BUILD, BIRTH_COMF, BID_STEP } from "./data.js";
+  STATE_SPEND, GROW_MAX, LEAVE_NEED, LEAVE_COMF, DIE_BASE, MATCH, QUIT, WAGE_ADJ, LAYOFF, HIRE, EXPECT, PANTRY, WORK_CAP, RELEASE, STOCK_TICKS, PLANT_SPREAD, BUILD, BIRTH_COMF } from "./data.js";
 
 const FOOD = gi.FOOD, WAT = gi.WAT, LS = gi.LS, MAC = gi.MAC, HVY = gi.HVY, SVC = gi.SVC, PRT = gi.PRT, BAS = gi.BAS, ARM = gi.ARM;
 const CREW = si.CREW, PORT = si.PORT, FARM = si.FARM;
@@ -26,7 +26,7 @@ export function openWorld(w) {
   for (const k in NEED) w.needQ[gi[k]] = NEED[k] * DT;
   w.needQ[LS] = w.lsNeed * DT;
   for (const k in COMFORT) w.comfQ[gi[k]] = COMFORT[k] * DT;
-  w.fl = newFlow(); w.dem = new Float64Array(G); w.seen = new Float64Array(G); w.fo = Array.from({ length: G }, () => []); w.fill = new Float64Array(G).fill(1); w.bf = new Float64Array(G).fill(1); w.sold = new Float64Array(G); w.wbar = 1; w.leave = { N: 0, m: 0 }; w.plotShare = 0; w.qol = 1; w.pop = 0; w.dead = 0; w.born = 0; w.shock = {};
+  w.fl = newFlow(); w.dem = new Float64Array(G); w.seen = new Float64Array(G); w.fo = Array.from({ length: G }, () => []); w.fill = new Float64Array(G).fill(1); w.sold = new Float64Array(G); w.wbar = 1; w.leave = { N: 0, m: 0 }; w.plotShare = 0; w.qol = 1; w.pop = 0; w.dead = 0; w.born = 0; w.shock = {};
 }
 export function popOf(w) { let L = 0; for (let s = 0; s < NS; s++) L += w.f[s].L; return L / PART + w.pool.N + w.own.N; }
 
@@ -144,7 +144,7 @@ function hhBids(w, h, N, kind, invest) {
 function hhSettle(w, h, N) {
   const b = h.bid, p = w.p; let n = 1, c = 0, cq = 0;
   for (let g = 0; g < G; g++) {
-    let got = 0; if (b[g] > 0 && w.tr[g]) { const pay = b[g] * w.bf[g]; got = pay / p[g]; h.m -= pay; }
+    let got = 0; if (b[g] > 0 && w.tr[g]) { const pay = b[g]; got = pay / p[g]; h.m -= pay; }
     if (N <= 0) continue;
     const nq = w.needQ[g] * N, cqg = w.comfQ[g] * N;
     if (nq > 0 && (g === FOOD || g === WAT || g === LS)) n = Math.min(n, (g === LS ? 0 : h.kind) + got / nq);
@@ -209,22 +209,17 @@ function priceOf(w, g) {
   const hold = g !== SVC && g !== PRT;
   for (const s of mk) { const f = F[s]; if (f.offer > 0) { if (hold && f.c > 0) { PC[n] = f.c; PO[n] = f.offer; n++; } else cum += f.offer; } }
   for (let i = 0; i < fo.length; i += 2) { const q = fo[i], c = fo[i + 1]; if (q <= 0) continue; if (c > 0) { PC[n] = c; PO[n] = q; n++; } else cum += q; }
-  w.fill[g] = 1; w.bf[g] = 1;
+  w.fill[g] = 1;
   if (cum + n <= 0) return 0;
   for (let i = 1; i < n; i++) { const c = PC[i], o = PO[i]; let k = i - 1; while (k >= 0 && PC[k] > c) { PC[k + 1] = PC[k]; PO[k + 1] = PO[k]; k--; } PC[k + 1] = c; PO[k + 1] = o; }
-  // goods on sale that draw no bid: the price talked of is the cheapest asking, or drifts down where sellers ask nothing
-  if (B <= 0) { if (cum <= 0) w.pe[g] = PC[0]; else w.pe[g] *= 0.97; return 0; }
-  // buyers anchor on the last price they know: in one fortnight they pay at most BID_STEP times it, keep the rest of their money, and come back
-  const cap = w.pe[g] > 0 ? BID_STEP * w.pe[g] : Infinity;
+  // goods on sale that draw no bid: where the sellers name no price of their own, the price talked of drifts down; an asking nobody pays is not a price
+  if (B <= 0) { if (cum > 0) w.pe[g] *= 0.97; return 0; }
   for (let k = 0; k < n;) {
     const c = PC[k]; let q = 0, j = k; while (j < n && PC[j] === c) q += PO[j++];
     if (B <= c * cum) break;                                            // the cheaper sellers' goods already take all the money at a price below this seller's
-    if (c > cap) break;                                                 // and no buyer goes this high today
     if (B < c * (cum + q)) { w.fill[g] = (B / c - cum) / q; return c; } // this seller's price holds, and only part of the goods at it are sold
     cum += q; k = j;
   }
-  if (cum <= 0) { w.pe[g] = PC[0]; return 0; }                          // goods on sale, money waiting, but the cheapest asking is above what anyone will pay today: now the buyers know the asking, and decide again
-  if (B > cap * cum) { w.bf[g] = cap * cum / B; return cap; }
   return B / cum;
 }
 const PC = [], PO = [];
@@ -237,15 +232,15 @@ export function clear(w) {
   const F = w.f, p = w.p, bid = w.bid, off = w.off, pe = w.pe, tr = w.tr;
   for (let g = 0; g < G; g++) {
     const pr = priceOf(w, g); tr[g] = pr > 0 && pr < 1e30 ? 1 : 0;
-    if (tr[g]) { p[g] = pr; pe[g] = 0.5 * pe[g] + 0.5 * pr; w.vol[g] = bid[g] * w.bf[g] / pr; w.fl.sales += bid[g] * w.bf[g]; }
+    if (tr[g]) { p[g] = pr; pe[g] = 0.5 * pe[g] + 0.5 * pr; w.vol[g] = bid[g] / pr; w.fl.sales += bid[g]; }
     else w.vol[g] = 0;
     w.pl[g] += EXPECT * (pe[g] - w.pl[g]); w.seen[g] += 0.2 * (tr[g] - w.seen[g]); w.dem[g] += 0.2 * (bid[g] - w.dem[g]);
   }
   for (let s = 0; s < NS; s++) {
     const f = F[s], sec = SECT[s]; hhSettle(w, f.hh, f.L / PART); if (s === CREW) continue;
-    f.spent = 0; for (const [g] of sec.ins) if (f.bid[g] > 0 && tr[g]) { const pay = f.bid[g] * w.bf[g]; f.inp[g] += pay / p[g]; f.cash -= pay; f.spent += pay; }
-    if (f.kbid[0] > 0 && tr[MAC]) { const pay = f.kbid[0] * w.bf[MAC]; f.kit[0] += pay / p[MAC]; f.inv -= pay; f.bv += pay; }
-    if (f.kbid[1] > 0 && tr[HVY]) { const pay = f.kbid[1] * w.bf[HVY]; f.kit[1] += pay / p[HVY]; f.inv -= pay; f.bv += pay; }
+    f.spent = 0; for (const [g] of sec.ins) if (f.bid[g] > 0 && tr[g]) { const pay = f.bid[g]; f.inp[g] += pay / p[g]; f.cash -= pay; f.spent += pay; }
+    if (f.kbid[0] > 0 && tr[MAC]) { const pay = f.kbid[0]; f.kit[0] += pay / p[MAC]; f.inv -= pay; f.bv += pay; }
+    if (f.kbid[1] > 0 && tr[HVY]) { const pay = f.kbid[1]; f.kit[1] += pay / p[HVY]; f.inv -= pay; f.bv += pay; }
     if (f.inv < 0) f.inv = 0; if (f.cash < 0) f.cash = 0;
     const dK = Math.min(sec.kit[0] > 0 ? f.kit[0] / sec.kit[0] : 1e30, sec.kit[1] > 0 ? f.kit[1] / sec.kit[1] : 1e30);
     if (dK > 0 && dK < 1e29) { f.K += dK; f.kit[0] -= dK * sec.kit[0]; f.kit[1] -= dK * sec.kit[1]; }
@@ -253,7 +248,7 @@ export function clear(w) {
     if (f.offer > 0) { if (tr[o]) { const sold = o === SVC || o === PRT ? f.offer : f.offer * soldShare(w, o, f.c); f.rev = sold * p[o]; f.cash += f.rev; f.out -= sold; f.sal += 0.2 * (sold - f.sal); } else f.sal *= 0.8; if (o === SVC || o === PRT) f.out = 0; }
   }
   hhSettle(w, w.pool.hh, w.pool.N); hhSettle(w, w.own.hh, w.own.N);
-  const st = w.st; for (let g = 0; g < G; g++) if (st.bid[g] > 0 && tr[g]) st.cash -= st.bid[g] * w.bf[g];
+  const st = w.st; for (let g = 0; g < G; g++) if (st.bid[g] > 0 && tr[g]) st.cash -= st.bid[g];
   if (st.cash < 0) st.cash = 0;
 }
 

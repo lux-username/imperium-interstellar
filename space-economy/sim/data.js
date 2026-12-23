@@ -135,4 +135,3 @@ export const BIRTH_COMF = 0.5;     // families stop growing when fewer than this
 export const LAND_PULL = 0.5;      // how much free land for the taking counts with those choosing where to go, against a whole good life (1)
 export const COLONY_POP = 5e7;     // a world this large will send out expeditions of its own
 export const TRUCE_YEARS = 20;     // peace holds at least this long after a war
-export const BID_STEP = 1.25;       // in one fortnight a buyer pays at most this many times the last price known; the rest of the money waits
