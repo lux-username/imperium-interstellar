@@ -20,6 +20,7 @@ export function openWorld(w) {
   w.sup = new Float64Array(G); w.tr = new Uint8Array(G); w.vol = new Float64Array(G);
   w.want = new Float64Array(G); w.mb = new Float64Array(G); w.mq = new Float64Array(G); w.imp = new Float64Array(G); w.exp = new Float64Array(G);
   w.f = SECT.map(() => newFirm()); w.f.forEach(f => (f.acct = f));
+  w.sea = null;
   w.pool = { N: 0, hh: newHH() }; w.own = { N: 0, hh: newHH() };
   w.st = { cash: 0, bid: new Float64Array(G), take: 0, hold: 0 };
   w.needQ = new Float64Array(G); w.comfQ = new Float64Array(G);
@@ -338,6 +339,7 @@ export function people(w) {
 
 export function moneyOf(w) {
   let m = w.pool.hh.m + w.own.hh.m + w.st.cash + (w.fleetInv || 0) + w.leave.m;
+  if (w.sea) for (const x of w.sea) m += x.m;   // the purses of those still on the ships bound here
   for (let s = 0; s < NS; s++) { const f = w.f[s]; m += f.hh.m + (s === CREW ? 0 : f.cash) + f.inv; }
   return m;
 }

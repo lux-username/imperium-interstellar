@@ -206,6 +206,8 @@ function colonise(g, w) {
     return;
   }
   const c = w.col, cw = g.worlds[c.target], rt = routeTo(g, w, cw);
+  // the ships are a fortnight on the way for every jump: the colony is planted when they land
+  if (c.sail) { if (g.t < c.sail.at) return; const n = Math.min(c.sail.n, 0.5 * w.pool.N); if (n > 0) plantColony(g, w, cw, n, c.kit, c.sail.scale * n / c.sail.n); else cw.claimed = false; w.col = null; w.colWait = g.t + 3 * TPY; return; }
   let fill = 1, tons = 0; for (let k = 0; k < G; k++) if (c.need[k] > 0) { fill = Math.min(fill, c.have[k] / c.need[k]); tons += c.need[k]; }
   // an expedition that has not sailed in fifteen years is given up, and its stores sold off
   if (g.t - c.since > 15 * TPY || !rt) {   // or whose way there has been lost
@@ -217,10 +219,10 @@ function colonise(g, w) {
   const hull = hullAll * scale, crew = w.f[CREW], per = CREW_PER_TON * (crew.wage || w.wbar) + (1 / SHIP_LIFE + RHO) * DT * (m.H > 0 ? m.bv / m.H : w.pe[HUL]) + FUEL_PER_JUMP * rt.d * w.pe[FUL];
   const fee = Math.min(st.cash * 0.5, hull * per * 2 * 1.5); st.cash -= fee; m.cash += fee; m.subs = (m.subs || 0) + fee; m.charter = hull;
   for (let k = 0; k < G; k++) c.have[k] = Math.max(0, c.have[k] - c.need[k] * scale);
-  plantColony(g, w, cw, n, c.kit, scale);
   // what was bought and not sent is sold back through the state's stores
-  for (let k = 0; k < G; k++) if (c.have[k] > 0) { st.store[k] += c.have[k]; st.rate[k] = st.store[k] / TPY; }
-  w.col = null; w.colWait = g.t + 3 * TPY;
+  for (let k = 0; k < G; k++) if (c.have[k] > 0) { st.store[k] += c.have[k]; st.rate[k] = st.store[k] / TPY; c.have[k] = 0; }
+  if (rt.j > 1) { c.sail = { at: g.t + rt.j - 1, n, scale }; c.need = new Float64Array(G); return; }
+  plantColony(g, w, cw, n, c.kit, scale); w.col = null; w.colWait = g.t + 3 * TPY;
 }
 
 // ---------- war ----------

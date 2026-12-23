@@ -224,6 +224,8 @@ export function tradeSettle(g) {
 export function migrate(g) {
   const W = g.worlds;
   for (const a of g.open) for (const l of W[a].links) l.leg.pw[l.dir] *= 0.5;
+  // those who sailed on a run of more than one jump land now, a fortnight for every jump after they left
+  for (const a of g.open) { const w = W[a]; if (!w.sea) continue; const x = w.sea.shift(); if (x.N > 0) { w.pool.N += x.N; w.pool.hh.m += x.m; w.came = (w.came || 0) + x.N; } x.N = 0; x.m = 0; w.sea.push(x); }
   for (const a of g.open) {
     const wa = W[a], lv = wa.leave; wa.exit = wa.links.length > 0 ? 1 : 0; wa.went = 0;
     if (lv.N <= 0) { wa.pool.hh.m += lv.m; lv.m = 0; lv.N = 0; continue; }
@@ -241,7 +243,9 @@ export function migrate(g) {
       if (n <= 0) continue;
       const dst = W[l.dir ? leg.a : leg.b], fare = Math.min(0.5 * perHead, BERTH * leg.oh) * n, hm = W[leg.a].mer;
       hm.cash += fare; hm.fare = (hm.fare || 0) + fare;
-      dst.pool.N += n; dst.pool.hh.m += perHead * n - fare; dst.came = (dst.came || 0) + n; wa.went += n; leg.pax += 0.1 * (n - leg.pax);
+      if (leg.j > 1) { if (!dst.sea) dst.sea = Array.from({ length: JUMPS - 1 }, () => ({ N: 0, m: 0 })); const x = dst.sea[leg.j - 2]; x.N += n; x.m += perHead * n - fare; }
+      else { dst.pool.N += n; dst.pool.hh.m += perHead * n - fare; dst.came = (dst.came || 0) + n; }
+      wa.went += n; leg.pax += 0.1 * (n - leg.pax);
       N -= n; M -= perHead * n;
     }
     wa.pool.N += N; wa.pool.hh.m += M; lv.N = 0; lv.m = 0;
