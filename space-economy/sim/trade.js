@@ -85,7 +85,7 @@ export function tradeBids(g) {
     // money for cargo: no more than half the house's purse in one fortnight
     let need = 0;
     for (const leg of m.legs) {
-      if (k < 1) { leg.hull *= k; for (let dir = 0; dir < 2; dir++) { leg.w[dir] *= k; leg.px[dir] *= k; const f = leg.f[dir]; for (const c of CARGO) f[c] *= k; } }
+      if (k < 1) { leg.hull *= k; for (let dir = 0; dir < 2; dir++) { leg.w[dir] *= k; leg.px[dir] *= k; const f = leg.f[dir], n = leg.n[dir]; for (const c of CARGO) { f[c] *= k; n[c] *= k; } } }   // a house cannot run lines bigger than its ships can carry
       const fn = FUEL_PER_JUMP * leg.d * leg.hull; leg.ff = fn > 0 ? Math.min(1, leg.tank / fn) : 0;
       const wb = W[leg.b];
       for (let dir = 0; dir < 2; dir++) { const src = dir ? wb : wa, f = leg.f[dir]; for (const c of CARGO) need += f[c] * src.pe[c] * leg.ff; }
