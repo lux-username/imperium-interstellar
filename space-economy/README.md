@@ -49,6 +49,25 @@ Every number lives in `sim/data.js` with a one-line comment, and nowhere else. T
 
 Numbers Lukas set or accepted: home worlds start up to 1.5 times as crowded as their land feeds; a size 8, water 7 garden feeds about 10 billion; the colony ship subsidy lasts 50 years; a colony sends half its port and customs take to its mother; foreign ships pay double duty at a colony. **Every other number in `data.js` is invented** and open to challenge.
 
+### Output per worker, against the world we know
+
+Tons a worker makes in a year. The comparison figures are round numbers from memory of present-day industry, given so the ratios can be challenged; they were not looked up for this project.
+
+| Line of work | Here | Present-day comparison |
+|---|---|---|
+| Farms | 60 | a few tons on smallholdings; several hundred on mechanised grain farms |
+| Hydroponics | 15 | greenhouse growers, some tens of tons |
+| Ore mines | 4,000 | large open pits, ten thousand and more; small underground mines, hundreds |
+| Wells and refineries | 800 | oil and gas, some thousands |
+| Waterworks | 80,000 | water utilities, around a hundred thousand |
+| Smelters and mills | 500 | steelworks, 500 to 1,000 |
+| Machine works | 25 | vehicle and machinery plants, 10 to 40 |
+| Shipyards | 20 | merchant shipbuilding, 20 to 50 |
+| Port | 6,000 | cargo ports, 5,000 to 20,000 |
+| Water a person uses | 20 a year | household use, 20 to 100 |
+
+Rare metals, radioactives, crystals, spices, medicine and electronics are small-tonnage, high-labour goods by design (1.5 to 15 tons a worker), so that they are worth carrying between stars.
+
 ## What is known to be weak
 
 - A few colonies still fail and are abandoned (6 of 179 across twelve 300-year histories).
