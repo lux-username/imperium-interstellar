@@ -123,7 +123,7 @@ export const FOREIGN_DUTY = 2;     // foreign ships pay this many times the duty
 export const DEFENCE = 0.1;        // share of a capital's spending that goes to the fleet in peace
 export const DEFENCE_WAR = 0.5;    // and in war
 export const ARM_PER_TON = 0.02;   // tons of arms a warship ton uses a year in peace (ten times that fighting)
-export const WAR_CHANCE = 0.004;   // a year, between neighbours of equal strength
+export const WAR_CHANCE = 0.004;   // a year, between states of equal strength, for each world of the one that lies within two jumps of the other
 export const BATTLE_LOSS = 0.04;   // share of the enemy's fighting strength each side sinks per fortnight of battle
 export const SIEGE_YEARS = 1;      // blockade before a world yields
 

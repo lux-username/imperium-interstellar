@@ -220,6 +220,12 @@ function border(g, p, q) {   // q's world nearest to any of p's, by preference n
   for (const a of g.open) if (W[a].pol === p.i) for (const b of g.open) if (W[b].pol === q.i) { const d = D[a * n + b] + (b === q.cap ? 0.5 : 0); if (d < bd) { bd = d; best = W[b]; } }
   return { w: best, d: bd };
 }
+// how many of q's worlds lie within two jumps of one of p's: each is a quarrel waiting to happen
+function contacts(g, p, q) {
+  const W = g.worlds, n = W.length, D = g.map.D; let c = 0;
+  for (const b of g.open) if (W[b].pol === q.i) { for (const a of g.open) if (W[a].pol === p.i && D[a * n + b] <= 2 * REACH) { c++; break; } }
+  return c;
+}
 function endWar(g, p, q, text) {
   const W = g.worlds; for (const a of g.open) if (W[a].block === p.i || W[a].block === q.i) W[a].block = -1;
   p.war = q.war = null; p.truce = q.truce = g.t + TRUCE_YEARS * TPY; say(g, "peace", p.cap, text);
@@ -264,7 +270,7 @@ function wars(g) {
       if (q === p || !q.alive || q.war || g.t < q.truce) continue;
       const b = border(g, p, q); if (!b.w || b.d > 2 * REACH) continue;
       const ratio = Math.max(0.25, Math.min(4, strength(p) / (strength(q) + 1)));
-      if (g.rng() < WAR_CHANCE * ratio) {
+      if (g.rng() < WAR_CHANCE * ratio * contacts(g, p, q)) {
         p.war = { foe: q.i, lead: true, target: b.w.i, since: g.t, siege: 0, lost: 0, sunk: 0 }; q.war = { foe: p.i, lead: false, since: g.t }; p.wars++; q.wars++;
         say(g, "war", b.w.i, `The ${p.name} goes to war with the ${q.name} over ${b.w.name}`); break;
       }
