@@ -95,8 +95,8 @@ export function tradeBids(g) {
         const src = dir ? wb : wa, dst = dir ? wa : wb, f = leg.f[dir], b = leg.bid[dir], cargo = leg.cargo[dir], hold = leg.hold[dir], sell = leg.sell[dir];
         for (const c of CARGO) {
           const q = cargo[c] + hold[c]; sell[c] = q; cargo[c] = 0;
-          // a landed cargo is first asked at what the next load would cost landed; what stands unsold from the fortnight before is marked down a tenth each fortnight until it goes
-          if (q > 0) { const landed = src.pe[c] + leg.oh; leg.cb[dir][c] = hold[c] > 0 && leg.cb[dir][c] > 0 ? Math.min(landed, 0.9 * leg.cb[dir][c]) : landed; offerFree(dst, c, q, leg.cb[dir][c]); } else leg.cb[dir][c] = 0;
+          // a landed cargo is first asked at what the next load would cost landed; what stands unsold from the fortnight before is marked down a tenth each fortnight, but not below what the good has usually fetched there: it keeps, and the house would sooner wait
+          if (q > 0) { const landed = src.pe[c] + leg.oh; leg.cb[dir][c] = hold[c] > 0 && leg.cb[dir][c] > 0 ? Math.min(landed, Math.max(0.9 * leg.cb[dir][c], dst.pl[c])) : landed; offerFree(dst, c, q, leg.cb[dir][c]); } else leg.cb[dir][c] = 0;
           const tons = f[c] * pf, money = tons * src.pe[c]; b[c] = money;
           if (money > 0) { src.bid[c] += money; src.want[c] += tons; }   // cargo is bought at the market: the house lays down what the load cost last time and takes what that buys
         }

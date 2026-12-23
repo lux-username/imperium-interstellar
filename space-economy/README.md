@@ -51,9 +51,9 @@ Numbers Lukas set or accepted: home worlds start up to 1.5 times as crowded as t
 
 ## What is known to be weak
 
-- About one colony in nine still fails and is abandoned (21 of 193 across twelve 300-year histories), usually an airless or thin-air settlement after one to three generations.
+- A few colonies still fail and are abandoned (6 of 179 across twelve 300-year histories).
 - Every home world fills up until families stop growing, which the rules put at half of ordinary comforts met. After 300 years home worlds hold 25 to 35 billion, meet 40% to 70% of their comforts, and nobody is out of work. Wages and prices both fall to a fraction of where they began, because the money stock is fixed while the people multiply.
-- Prices are calm on home worlds (a typical fortnight moves food 1%, manufactures a few per cent) but jumpy at colonies: on a colony of under ten million a typical fortnight moves food and manufactures by a third, because cargoes land in lumps and nobody there holds stock against a bad month.
+- Prices are calm on home worlds (a typical fortnight moves food 1%, manufactures a few per cent) but livelier at colonies: on a colony of under ten million a typical fortnight moves food and manufactures by about a fifth, and in one fortnight in twenty a price doubles or halves, because cargoes land in lumps.
 - Fleets and yards boom and bust.
 - Deaths are faster than the number Lukas gave: a world with no food or air at all empties in about a year, against his "one in ten per five years at most". Left as it is because airless people living for decades without air would be unbelievable; his to overrule.
 - Wars are tested only by running them, not by any check of who should win.
@@ -63,7 +63,7 @@ Numbers Lukas set or accepted: home worlds start up to 1.5 times as crowded as t
 | Rule | Why it is there |
 |---|---|
 | Sellers' reserve prices (cost for makers, landed cost for merchants) | Nobody sells for less than it cost while they can wait |
-| Unsold landed cargo marked down 10% a fortnight; goods with no reserve and no bid talked down 3% a fortnight | Sellers who find no buyer ask less next time |
+| Unsold landed cargo marked down 10% a fortnight, but never below what the good has usually fetched on that world; goods with no reserve and no bid talked down 3% a fortnight | Sellers who find no buyer ask less next time |
 | A settlement of fewer than 20 people, more than a year old, is struck off and its money goes to the capital | Bookkeeping: below that it is not an economy |
 | A state weighs a site where a settlement died at a quarter | States remember |
 | Colony expeditions sized to a quarter of the mother's yearly market for the staple | No state digs more than it can sell |
