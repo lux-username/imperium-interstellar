@@ -256,7 +256,7 @@ function priceOf(w, g) {
 }
 // a buyer who names the most it will pay a ton; the others simply add their money to w.bid
 function bidAt(w, g, money, limit) { if (!(money > 0)) return limit; w.bid[g] += money; if (limit < 1e300) w.bl[g].push(money, limit); return limit; }
-const gotShare = (w, g, limit) => (!(limit < 1e300) || limit > w.p[g] ? 1 : limit < w.p[g] ? 0 : w.bfill[g]);
+export const gotShare = (w, g, limit) => (!(limit < 1e300) || limit > w.p[g] ? 1 : limit < w.p[g] ? 0 : w.bfill[g]);
 const PC = [], PO = [], BM = [], BL = [];
 // someone other than a local maker puts q tons on sale that cost them c a ton (0 = no reserve)
 export function offerFree(w, g, q, c) { w.fo[g].push(q, c); w.off[g] += q; w.sup[g] += q; }

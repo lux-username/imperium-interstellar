@@ -1,16 +1,16 @@
 // Merchant houses, their ships, and the people who take passage on them.
 // A house belongs to the owners of its home world. It works single jumps out and back: buy at one end, sell at the other a fortnight later.
 // It scales each cargo up while the cargo pays and down while it does not; it knows only the prices at the two ends of a run.
-import { G, GOODS, gi, si, TPY, DT, RHO, TAX, DUTY, FOREIGN_DUTY, PAYLOAD, REACH, JUMPS, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, FLOW_ADJ, LIGHTER,
+import { G, GOODS, gi, si, TPY, DT, RHO, TAX, DUTY, FOREIGN_DUTY, PAYLOAD, REACH, JUMPS, YARD_LEAN, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, FLOW_ADJ, LIGHTER,
   BERTH, HOUSE_SEED, BUILD, LAND_PULL } from "./data.js";
-import { offerFree, soldShare } from "./econ.js";
+import { offerFree, soldShare, gotShare } from "./econ.js";
 
 const CARGO = GOODS.map((g, i) => (g.cargo ? i : -1)).filter(i => i >= 0);
 const FUL = gi.FUL, HUL = gi.HUL, PRT = gi.PRT, CREW = si.CREW;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const arr = () => new Float64Array(G);
 
-export const newHouse = () => ({ cash: 0, fund: 0, H: 0, bv: 0, legs: [], rr: 0, util: 0, out: 0, prof: 0, hbid: 0, hat: -1, charter: 0, tons: 0 });
+export const newHouse = () => ({ cash: 0, fund: 0, H: 0, bv: 0, legs: [], rr: 0, util: 0, out: 0, prof: 0, hb: [], charter: 0, tons: 0 });
 
 function newLeg(a, b, rt) {
   return { a, b, d: rt.d, pay: rt.pay, j: rt.j, way: [Array.from({ length: JUMPS - 1 }, arr), Array.from({ length: JUMPS - 1 }, arr)], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], cb: [arr(), arr()], n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
@@ -149,16 +149,23 @@ export function tradeBids(g) {
       for (let e = 0; e < 2; e++) { const pw = e ? wb : wa; leg.pb[e] *= ks; if (leg.pb[e] > 0) { pw.bid[PRT] += leg.pb[e]; pw.want[PRT] += leg.pn[e]; } }
     }
     // new hulls: ordered where a yard is known to deliver, else at home
-    m.hbid = 0;
+    m.hb = [];
     if (m.fund > 0) {
-      let at = a, bp = wa.seen[HUL] > 0.5 ? wa.pe[HUL] : Infinity;
-      for (const leg of m.legs) { const wb = W[leg.b]; if (wb.on && wb.seen[HUL] > 0.5 && wb.pe[HUL] < bp && !shut(g, wb, a)) { bp = wb.pe[HUL]; at = leg.b; } }
+      // owners do not all order at the one cheapest yard: the order is spread over the yards the house knows, leaning to the cheaper by its usual price
+      const ys = [], qs = []; let bp = Infinity, qm = Infinity;
+      const yard = (i, w) => { if (w.seen[HUL] > 0.5 && !ys.includes(i)) { const q = Math.max(w.pe[HUL], w.pl[HUL]); ys.push(i); qs.push(q); if (w.pe[HUL] < bp) bp = w.pe[HUL]; if (q < qm) qm = q; } };
+      yard(a, wa);
+      for (const leg of m.legs) { const wb = W[leg.b]; if (wb.on && !shut(g, wb, a)) yard(leg.b, wb); }
       // a house pays no more for a hull than a hull is worth to it by what its ships have been earning; money that finds no ships at that price goes back to the purse
       const re0 = Math.max(m.rr, m.best > 0.3 && m.util > 0.8 ? 2 * RHO : -1);   // judged as its owners judge it: by what the ships have earned, or by fat margins quoted with the holds full
       const vH = m.H > 0 ? m.bv / m.H * Math.max(0, re0 + 1 / SHIP_LIFE) / (RHO + 1 / SHIP_LIFE) : Infinity;
-      m.hat = at;
       if (isFinite(bp) && bp > vH) { m.cash += m.fund; m.fund = 0; }
-      else { m.hbid = m.fund; W[at].bid[HUL] += m.hbid; }
+      else {
+        const tot = Math.min(m.fund, Math.max(2 * DT * m.fund, 1e-6 * m.bv));   // a hull fund is laid out over half a year, as a plant fund is
+        m.hlim = vH; if (!ys.length) { ys.push(a); qs.push(1); qm = 1; }
+        let sw = 0; for (let i = 0; i < ys.length; i++) { qs[i] = Math.pow(qm / qs[i], YARD_LEAN); sw += qs[i]; }
+        for (let i = 0; i < ys.length; i++) { const bid = tot * qs[i] / sw; m.hb.push(ys[i], bid); W[ys[i]].bid[HUL] += bid; if (isFinite(vH)) W[ys[i]].bl[HUL].push(bid, vH); }
+      }
     }
     // crews
     crew.Ld = CREW_PER_TON * m.H + (wa.navyCrew || 0); crew.avp = 4 * wa.wbar;
@@ -191,7 +198,7 @@ export function tradeSettle(g) {
       for (let e = 0; e < 2; e++) { const pw = e ? wb : wa; if (leg.pb[e] > 0 && pw.tr[PRT]) spent += leg.pb[e]; }
       leg.vol += 0.1 * (tons - leg.vol); tonsAll += tons;
     }
-    if (m.hbid > 0) { const yw = W[m.hat]; if (yw.tr[HUL]) { const pay = m.hbid; m.H += pay / yw.p[HUL]; m.bv += pay; m.fund -= pay; if (m.fund < 0) m.fund = 0; } }
+    for (let i = 0; i < m.hb.length; i += 2) { const yw = W[m.hb[i]]; if (yw.tr[HUL]) { const pay = Math.min(m.fund, m.hb[i + 1] * gotShare(yw, HUL, m.hlim)); if (pay > 0) { m.H += pay / yw.p[HUL]; m.bv += pay; m.fund -= pay; } } }
     m.cash += got - spent; if (m.cash < 0) { g.neg -= m.cash; m.cash = 0; }
     m.tons += 0.1 * (tonsAll - m.tons);
     // the books: what the fleet really earns on what it would cost to replace
