@@ -50,7 +50,7 @@ export function plan(w) {
     const sec = SECT[s], f = w.f[s]; let cin = 0;
     // materials are reckoned at what the firm paid for those it holds, and at the price it has come to expect for what it must still buy
     for (const [g, a] of sec.ins) cin += a * (f.inp[g] > 0 && f.pc[g] > 0 ? f.pc[g] : pe[g]);
-    const va = pe[sec.o] - cin, eff = sec.scale ? Math.min(1, (Math.max(f.L, 100) / sec.scale) ** SCALE_EXP) : 1;
+    const va = (w.seen[sec.o] > 0.5 ? Math.min(pe[sec.o], w.pe[sec.o]) : pe[sec.o]) - cin, eff   /* a line plans on the lower of what its good usually fetches and what it fetches now */ = sec.scale ? Math.min(1, (Math.max(f.L, 100) / sec.scale) ** SCALE_EXP) : 1;
     const y = sec.prod * eff * DT, kitP = sec.kit[0] * pe[MAC] + sec.kit[1] * pe[HVY], wref = f.L > 0 ? f.wage : w.wbar;
     f.y = y; f.va = va; f.cin = cin; let mp;
     if (sec.nat) {
