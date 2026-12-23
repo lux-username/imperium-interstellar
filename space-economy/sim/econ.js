@@ -224,7 +224,7 @@ function sellSide(w, g, B, n, free) {
 // name the most they will pay a ton. The price is where the money of the buyers still willing just buys what the sellers still willing part with.
 function priceOf(w, g) {
   const B = w.bid[g], F = w.f, mk = MAKERS[g], fo = w.fo[g], bl = w.bl[g]; let n = 0, free = 0;
-  const hold = g !== SVC && g !== PRT;
+  const hold = g !== SVC;   // port hands, like makers, name the least they will work for; hours of service are sold for what they fetch
   for (const s of mk) { const f = F[s]; if (f.offer > 0) { if (hold && f.c > 0) { PC[n] = f.c; PO[n] = f.offer; n++; } else free += f.offer; } }
   for (let i = 0; i < fo.length; i += 2) { const q = fo[i], c = fo[i + 1]; if (q <= 0) continue; if (c > 0) { PC[n] = c; PO[n] = q; n++; } else free += q; }
   w.fill[g] = 1; w.bfill[g] = 1; w.paid[g] = 0;
@@ -280,7 +280,7 @@ export function clear(w) {
     const dK = Math.min(sec.kit[0] > 0 ? f.kit[0] / sec.kit[0] : 1e30, sec.kit[1] > 0 ? f.kit[1] / sec.kit[1] : 1e30);
     if (dK > 0 && dK < 1e29) { f.K += dK; f.kit[0] -= dK * sec.kit[0]; f.kit[1] -= dK * sec.kit[1]; }
     const o = sec.o; f.rev = 0;
-    if (f.offer > 0) { if (tr[o]) { const sold = o === SVC || o === PRT ? f.offer : f.offer * soldShare(w, o, f.c); f.rev = sold * p[o]; f.cash += f.rev; f.out -= sold; f.sal += 0.2 * (sold - f.sal); } else f.sal *= 0.8; if (o === SVC || o === PRT) f.out = 0; }
+    if (f.offer > 0) { if (tr[o]) { const sold = o === SVC ? f.offer : f.offer * soldShare(w, o, f.c); f.rev = sold * p[o]; f.cash += f.rev; f.out -= sold; f.sal += 0.2 * (sold - f.sal); } else f.sal *= 0.8; if (o === SVC || o === PRT) f.out = 0; }
   }
   hhSettle(w, w.pool.hh, w.pool.N); hhSettle(w, w.own.hh, w.own.N);
   const st = w.st; for (let g = 0; g < G; g++) if (st.bid[g] > 0 && tr[g]) st.cash -= st.bid[g];
