@@ -2,7 +2,7 @@
 // A state has only its treasury. Whatever it wants it buys in its own market like anyone else, or pays someone to do.
 import { G, NS, SECT, gi, si, TPY, DT, RHO, PART, OWN_SHARE, STATE_SPEND, WORK_CAP, BUILD, NEED, COMFORT, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, LIGHTER, BERTH,
   COLONY_MIN, COLONY_MAX, COLONY_HOLD, COLONY_POP, SUBSIDY_YEARS, SUBSIDY_HULL, TRIBUTE, DEFENCE, DEFENCE_WAR, ARM_PER_TON, WAR_CHANCE, BATTLE_LOSS, SIEGE_YEARS, TRUCE_YEARS, EVENT_RATE } from "./data.js";
-import { openWorld, popOf, offerFree } from "./econ.js";
+import { openWorld, popOf, offerFree, moneyOf } from "./econ.js";
 import { newHouse, linkWorlds } from "./trade.js";
 
 const FOOD = gi.FOOD, LS = gi.LS, BAS = gi.BAS, MAC = gi.MAC, HVY = gi.HVY, ARM = gi.ARM, HUL = gi.HUL, FUL = gi.FUL, PRT = gi.PRT;
@@ -90,11 +90,11 @@ export function stateSettle(g) {
 }
 
 // ---------- colonies ----------
-function kitFor(cw, mw, n) {
+function kitFor(g, cw, mw, n) {
   // workplaces by line for n settlers, and the goods that makes
   const workers = n * PART, lines = [];
   let staple = null, bestV = 0;
-  for (const [id, nat] of STAPLES) { const s = SECT[si[id]], v = worth(mw, cw, s, nat); if (v > bestV) { bestV = v; staple = id; } }
+  for (const [id, nat] of STAPLES) { const s = SECT[si[id]], v = worth(g, mw, cw, s, nat); if (v > bestV) { bestV = v; staple = id; } }
   // plant for about a third of the hands; the rest begin on plots where there is land, and find work as the colony builds
   // where the air is free and there is land, plant for about a third of the hands: the rest begin on plots and find work as the colony builds.
   // where air must be bought, every hand needs a wage from the first day.
@@ -103,18 +103,27 @@ function kitFor(cw, mw, n) {
   if (staple) lines.push([staple, cw.lsNeed <= 0 ? 0.1 : 0.6]);
   const need = new Float64Array(G);
   for (const [id, sh] of lines) { const s = SECT[si[id]]; need[MAC] += s.kit[0] * sh * workers; need[HVY] += s.kit[1] * sh * workers; }
-  need[FOOD] = n * (NEED.FOOD + COMFORT.FOOD); need[BAS] = n * (NEED.BAS + COMFORT.BAS); need[LS] = n * cw.lsNeed;
-  return { lines, need, staple };
+  need[FOOD] = n * (NEED.FOOD + COMFORT.FOOD); need[BAS] = n * (NEED.BAS + COMFORT.BAS); // where air must be made, the life-support works go out with a year of their materials
+  const lsIn = new Float64Array(G);
+  if (cw.lsNeed > 0) for (const [k, a] of SECT[si.LIFE].ins) { lsIn[k] = a * n * cw.lsNeed; need[k] += lsIn[k]; }
+  return { lines, need, staple, lsIn };
 }
 // what a deposit or a stretch of land is worth to the mother world: what it could yield at home prices, but no more than a fifth of what home spends on that good in a year
-function worth(mw, cw, s, nat) { const cap = cw.nat[nat] || 0; return cap > 0 ? Math.min(cap * mw.pe[s.o], 0.2 * mw.dem[s.o] * TPY) : 0; }
+function worth(g, mw, cw, s, nat) {
+  const cap = cw.nat[nat] || 0; if (cap <= 0) return 0;
+  const d = g.map.D[mw.i * g.worlds.length + cw.i], m = mw.mer;
+  // what it costs the home house to carry a ton that far
+  const haul = (CREW_PER_TON * (mw.f[CREW].wage || mw.wbar) + (1 / SHIP_LIFE + RHO) * DT * (m.H > 0 ? m.bv / m.H : mw.pe[HUL]) + FUEL_PER_JUMP * d * mw.pe[FUL]) / PAYLOAD[Math.min(3, d)];
+  // worth nothing unless the good is dear enough at home to pay for making it there and carrying it back
+  const net = mw.pe[s.o] - 2 * haul; return net > 0 ? Math.min(cap * net, 0.2 * mw.dem[s.o] * TPY * net / mw.pe[s.o]) : 0;
+}
 function pickTarget(g, w) {
   const W = g.worlds, n = W.length, D = g.map.D; let best = null, bs = 0;
   for (const c of W) {
     if (c.on || c.claimed) continue; const d = D[w.i * n + c.i]; if (d < 1 || d > REACH) continue;
-    let v = worth(w, c, SECT[si.FARM], "land");
-    for (const [id, nat] of STAPLES) v += worth(w, c, SECT[si[id]], nat);
-    v *= (c.lsNeed > 0 ? 0.5 : 1) * (0.5 + g.rng()) / d;
+    let v = worth(g, w, c, SECT[si.FARM], "land");
+    for (const [id, nat] of STAPLES) v += worth(g, w, c, SECT[si[id]], nat);
+    v *= (0.5 + g.rng()) / (d * (1 + 10 * c.lsNeed) * (1 + 3 * (c.failed || 0)));   // a world where air must be made is worth less, and so is one where settlements have already died
     if (v > bs) { bs = v; best = c; }
   }
   return best;
@@ -129,7 +138,13 @@ function plantColony(g, mw, cw, n, kit, scale) {
   const pm = mw.pool.hh.m * n / mw.pool.N; mw.pool.N -= n; mw.pool.hh.m -= pm;
   cw.pool.N = n * (1 - OWN_SHARE); cw.own.N = n * OWN_SHARE; cw.pool.hh.m = pm * (1 - OWN_SHARE); cw.own.hh.m = pm * OWN_SHARE;
   const grant = Math.min(0.2 * mw.st.cash, n * perHead * 2); mw.st.cash -= grant; cw.own.hh.m += 0.5 * grant; cw.st.cash += 0.5 * grant;
-  for (const k of [FOOD, BAS, LS]) { cw.st.store[k] = kit.need[k] * scale; cw.st.rate[k] = cw.st.store[k] / TPY; }
+  for (const k of [FOOD, BAS]) { cw.st.store[k] = kit.need[k] * scale; cw.st.rate[k] = cw.st.store[k] / TPY; }
+  if (cw.lsNeed > 0) {
+    // air is sold from the first day at what it costs to make there
+    const ls = SECT[si.LIFE], lf = cw.f[si.LIFE]; let cin = 0;
+    for (const [k, a] of ls.ins) { lf.inp[k] = kit.lsIn[k] * scale; cin += a * cw.pe[k]; }
+    const p = 1.3 * (cin + mw.wbar / (ls.prod * DT)); cw.pe[LS] = p; cw.pl[LS] = p; cw.p[LS] = p;
+  }
   cw.pop = n; cw.qol = 0.5;
   linkWorlds(g);
   const leg = mw.mer.legs.find(l => l.b === cw.i); if (leg) { leg.sub = SUBSIDY_HULL; leg.subBy = mw.i; leg.subUntil = g.t + SUBSIDY_YEARS * TPY; }
@@ -138,14 +153,14 @@ function plantColony(g, mw, cw, n, kit, scale) {
 // a daughter colony already standing when the story opens
 export function firstDaughter(g, mw, n) {
   const c = pickTarget(g, mw); if (!c) return null;
-  plantColony(g, mw, c, n, kitFor(c, mw, n), 1); return c;
+  plantColony(g, mw, c, n, kitFor(g, c, mw, n), 1); return c;
 }
 function colonise(g, w) {
   const st = w.st, m = w.mer;
   if (!w.col) {
     if (w.pop < COLONY_POP || g.t < w.colWait || m.H <= 0) return;
     const c = pickTarget(g, w); if (!c) { w.colWait = g.t + 5 * TPY; return; }
-    const kit = kitFor(c, w, COLONY_MAX); c.claimed = true;
+    const kit = kitFor(g, c, w, COLONY_MAX); c.claimed = true;
     w.col = { target: c.i, kit, need: kit.need, have: new Float64Array(G), since: g.t };
     return;
   }
@@ -252,6 +267,18 @@ function fortune(g, w) {
 }
 
 // ---------- after the fortnight's work: tribute, subsidies, expeditions, war, fortune ----------
+// a settlement that has dwindled to nothing is given up: what money is left there goes to the crown's chest
+function abandon(g, w) {
+  const W = g.worlds, pol = g.pols[w.pol], home = W[pol && W[pol.cap].on ? pol.cap : w.mother >= 0 && W[w.mother].on ? w.mother : g.open.find(a => a !== w.i)];
+  const left = moneyOf(w) + w.mer.cash + w.mer.fund;
+  if (w.col) W[w.col.target].claimed = false;
+  for (const a of g.open) { const m = W[a].mer; m.legs = m.legs.filter(l => l.b !== w.i); }
+  g.open.splice(g.open.indexOf(w.i), 1);
+  openWorld(w); w.on = false; w.mer = null; w.failed = (w.failed || 0) + 1; w.pop = 0; w.col = null; w.mother = -1;
+  if (home) home.st.cash += left;
+  linkWorlds(g);
+  say(g, "abandon", w.i, `The settlement on ${w.name} is abandoned`);
+}
 export function affairs(g) {
   const W = g.worlds;
   for (const a of g.open.slice()) {
@@ -265,6 +292,7 @@ export function affairs(g) {
     }
     if ((g.t + a) % 13 === 0) colonise(g, w);
     fortune(g, w);
+    if (!w.core && w.pop < 20 && g.t - w.founded > TPY) abandon(g, w);
   }
   wars(g);
 }

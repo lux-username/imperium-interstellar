@@ -74,6 +74,7 @@ export function labour(w) {
   let sumV = 0, sumVW = 0;
   for (let s = 0; s < NS; s++) {
     const f = F[s]; if (f.L <= 0 && f.Ld <= 0) { f.V = 0; continue; }
+    if (f.L > 0 && f.L < 1e-6) { moveWorkers(f.hh, f.L, pool.hh, f.L); pool.N += f.L / PART; f.L = 0; }
     if (f.wage <= 0) f.wage = w.wbar;
     if (f.L <= 0 && f.Ld > 0 && f.wage < w.wbar) f.wage = Math.min(w.wbar, Math.max(f.wage, f.avp));   // a line with no hands yet posts the going wage, if it can earn it
     const per = f.wage + (s === CREW ? f.wage : f.y * f.cin), aff = f.acct.cash / per;
@@ -179,7 +180,7 @@ export function bids(w) {
     let cnow = 0; for (const [g, a] of sec.ins) cnow += a * pe[g];
     if (f.L > 0 && cnow < pe[sec.o]) {   // no firm buys materials that cost more than what they make sells for
       const q = outputOf(w, s, f);
-      for (const [g, a] of sec.ins) { const need = a * q * (1 + (STOCK_TICKS - f.inp[g] / (a * q + 1e-30)) / STOCK_TICKS); if (need > 0) { b[g] = need * Math.max(pe[g], w.p[g]); tot += b[g]; w.want[g] += need; } }
+      for (const [g, a] of sec.ins) { const need = 2 * a * q - f.inp[g] / STOCK_TICKS; if (need > 0) { b[g] = need * Math.max(pe[g], w.p[g]); tot += b[g]; w.want[g] += need; } }
       const k = tot > f.cash ? f.cash / tot : 1; if (k < 1) for (const [g] of sec.ins) b[g] *= k;
       for (const [g] of sec.ins) bid[g] += b[g];
     }
@@ -209,10 +210,12 @@ function priceOf(w, g) {
   for (const s of mk) { const f = F[s]; if (f.offer > 0) { if (hold && f.c > 0) { PC[n] = f.c; PO[n] = f.offer; n++; } else cum += f.offer; } }
   for (let i = 0; i < fo.length; i += 2) { const q = fo[i], c = fo[i + 1]; if (q <= 0) continue; if (c > 0) { PC[n] = c; PO[n] = q; n++; } else cum += q; }
   w.fill[g] = 1; w.bf[g] = 1;
-  if (B <= 0 || cum + n <= 0) return 0;
+  if (cum + n <= 0) return 0;
+  for (let i = 1; i < n; i++) { const c = PC[i], o = PO[i]; let k = i - 1; while (k >= 0 && PC[k] > c) { PC[k + 1] = PC[k]; PO[k + 1] = PO[k]; k--; } PC[k + 1] = c; PO[k + 1] = o; }
+  // goods on sale that draw no bid: the price talked of is the cheapest asking, or drifts down where sellers ask nothing
+  if (B <= 0) { if (cum <= 0) w.pe[g] = PC[0]; else w.pe[g] *= 0.97; return 0; }
   // buyers anchor on the last price they know: in one fortnight they pay at most BID_STEP times it, keep the rest of their money, and come back
   const cap = w.pe[g] > 0 ? BID_STEP * w.pe[g] : Infinity;
-  for (let i = 1; i < n; i++) { const c = PC[i], o = PO[i]; let k = i - 1; while (k >= 0 && PC[k] > c) { PC[k + 1] = PC[k]; PO[k + 1] = PO[k]; k--; } PC[k + 1] = c; PO[k + 1] = o; }
   for (let k = 0; k < n;) {
     const c = PC[k]; let q = 0, j = k; while (j < n && PC[j] === c) q += PO[j++];
     if (B <= c * cum) break;                                            // the cheaper sellers' goods already take all the money at a price below this seller's
@@ -220,7 +223,7 @@ function priceOf(w, g) {
     if (B < c * (cum + q)) { w.fill[g] = (B / c - cum) / q; return c; } // this seller's price holds, and only part of the goods at it are sold
     cum += q; k = j;
   }
-  if (cum <= 0) { w.pe[g] *= 1.05; return 0; }                          // goods on sale, money waiting, but the asking is above what anyone will pay today: buyers come back ready to pay a little more
+  if (cum <= 0) { w.pe[g] = PC[0]; return 0; }                          // goods on sale, money waiting, but the cheapest asking is above what anyone will pay today: now the buyers know the asking, and decide again
   if (B > cap * cum) { w.bf[g] = cap * cum / B; return cap; }
   return B / cum;
 }
@@ -235,7 +238,7 @@ export function clear(w) {
   for (let g = 0; g < G; g++) {
     const pr = priceOf(w, g); tr[g] = pr > 0 && pr < 1e30 ? 1 : 0;
     if (tr[g]) { p[g] = pr; pe[g] = 0.5 * pe[g] + 0.5 * pr; w.vol[g] = bid[g] * w.bf[g] / pr; w.fl.sales += bid[g] * w.bf[g]; }
-    else { w.vol[g] = 0; if (bid[g] <= 0 && off[g] > 0) pe[g] *= 0.97; }   // goods on sale that draw no bid at all are marked down; otherwise an unsold good keeps its last price
+    else w.vol[g] = 0;
     w.pl[g] += EXPECT * (pe[g] - w.pl[g]); w.seen[g] += 0.2 * (tr[g] - w.seen[g]); w.dem[g] += 0.2 * (bid[g] - w.dem[g]);
   }
   for (let s = 0; s < NS; s++) {
