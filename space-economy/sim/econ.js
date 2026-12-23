@@ -10,7 +10,7 @@ const MAKERS = Array.from({ length: G }, (_, g) => SECT.map((s, i) => (s.o === g
 const newFlow = () => ({ wage: 0, div: 0, tax: 0, build: 0, top: 0, repl: 0, sales: 0 });
 
 export const newHH = () => ({ m: 0, bid: new Float64Array(G), n: 1, c: 1 });
-export const newFirm = () => ({ cash: 0, K: 0, L: 0, wage: 0, out: 0, inp: new Float64Array(G), bid: new Float64Array(G), inv: 0, bv: 0, kit: [0, 0], kbid: [0, 0], klim: [0, 0], blim: new Float64Array(G), pc: new Float64Array(G),
+export const newFirm = () => ({ cash: 0, K: 0, L: 0, wage: 0, out: 0, inp: new Float64Array(G), bid: new Float64Array(G), inv: 0, bv: 0, kit: [0, 0], kbid: [0, 0], need: new Float64Array(G), klim: [0, 0], blim: new Float64Array(G), pc: new Float64Array(G),
   hh: newHH(), sal: 0, rr: 0, spent: 0, paid: 0, Ld: 0, avp: 0, V: 0, r: -1, y: 0, va: 0, q: 0, acct: null });
 
 // Make a world able to hold an economy (no people yet).
@@ -18,7 +18,7 @@ export function openWorld(w) {
   w.on = true;
   w.pe = new Float64Array(G).fill(1); w.pl = new Float64Array(G).fill(1); w.p = new Float64Array(G); w.bid = new Float64Array(G); w.off = new Float64Array(G);
   w.sup = new Float64Array(G); w.tr = new Uint8Array(G); w.vol = new Float64Array(G);
-  w.want = new Float64Array(G); w.imp = new Float64Array(G); w.exp = new Float64Array(G);
+  w.want = new Float64Array(G); w.mb = new Float64Array(G); w.mq = new Float64Array(G); w.imp = new Float64Array(G); w.exp = new Float64Array(G);
   w.f = SECT.map(() => newFirm()); w.f.forEach(f => (f.acct = f));
   w.pool = { N: 0, hh: newHH() }; w.own = { N: 0, hh: newHH() };
   w.st = { cash: 0, bid: new Float64Array(G), take: 0, hold: 0 };
@@ -156,7 +156,7 @@ function hhSettle(w, h, N) {
 }
 
 export function bids(w) {
-  const F = w.f, pe = w.pe, bid = w.bid, off = w.off; bid.fill(0); off.fill(0); w.want.fill(0); for (let g = 0; g < G; g++) w.bl[g].length = 0;
+  const F = w.f, pe = w.pe, bid = w.bid, off = w.off; bid.fill(0); off.fill(0); w.want.fill(0); w.mb.fill(0); w.mq.fill(0); for (let g = 0; g < G; g++) w.bl[g].length = 0;
   // households
   for (let s = 0; s < NS; s++) { const f = F[s]; hhBids(w, f.hh, f.L / PART, 0, false); for (let g = 0; g < G; g++) bid[g] += f.hh.bid[g]; }
   hhBids(w, w.pool.hh, w.pool.N, w.plotShare, false); for (let g = 0; g < G; g++) bid[g] += w.pool.hh.bid[g];
@@ -182,9 +182,11 @@ export function bids(w) {
     if (f.L > 0 && cnow < pe[sec.o]) {   // no firm buys materials that cost more than what they make sells for
       const q = outputOf(w, s, f);
       // a material is worth, at most, what the product sells for less the other materials in it
-      for (const [g, a] of sec.ins) { const need = 2 * a * q - f.inp[g] / STOCK_TICKS; f.blim[g] = (pe[sec.o] - cnow) / a + pe[g]; if (need > 0) { b[g] = need * pe[g]; tot += b[g]; w.want[g] += need; } }
+      // A works with materials in store offers the going price. One that cannot run its next fortnight offers more, up to nine tenths of what the material is worth to it when the store is bare.
+      for (const [g, a] of sec.ins) { const need = 2 * a * q - f.inp[g] / STOCK_TICKS; f.blim[g] = (pe[sec.o] - cnow) / a + pe[g]; if (need > 0) { const use = a * q, short = use > 0 ? Math.max(0, 1 - f.inp[g] / use) : 0, top = 0.9 * f.blim[g];
+        const po = short > 0 && top > pe[g] ? (pe[g] > 0 ? pe[g] * Math.pow(top / pe[g], short) : top * short) : pe[g]; b[g] = need * po; tot += b[g]; w.want[g] += need; f.need[g] = need; } else f.need[g] = 0; }
       const k = tot > f.cash ? f.cash / tot : 1; if (k < 1) for (const [g] of sec.ins) b[g] *= k;
-      for (const [g] of sec.ins) f.blim[g] = bidAt(w, g, b[g], f.blim[g]);
+      for (const [g] of sec.ins) { f.blim[g] = bidAt(w, g, b[g], f.blim[g]); if (b[g] > 0) { w.mb[g] += b[g]; w.mq[g] += f.need[g]; } }
     }
     if (f.inv > 0) {
       // plant money is split by what each part of a workplace costs at the prices the firm plans on
@@ -228,7 +230,8 @@ function priceOf(w, g) {
   for (const s of mk) { const f = F[s]; if (f.offer > 0) { if (hold && f.c > 0) { PC[n] = f.c; PO[n] = f.offer; n++; } else free += f.offer; } }
   for (let i = 0; i < fo.length; i += 2) { const q = fo[i], c = fo[i + 1]; if (q <= 0) continue; if (c > 0) { PC[n] = c; PO[n] = q; n++; } else free += q; }
   w.fill[g] = 1; w.bfill[g] = 1; w.paid[g] = 0;
-  if (free + n <= 0) return 0;
+  // nothing on sale: the price talked of is what the works that went without were offering
+  if (free + n <= 0) { if (w.mq[g] > 0 && w.mb[g] / w.mq[g] > w.pe[g]) w.pe[g] = w.mb[g] / w.mq[g]; return 0; }
   for (let i = 1; i < n; i++) { const c = PC[i], o = PO[i]; let k = i - 1; while (k >= 0 && PC[k] > c) { PC[k + 1] = PC[k]; PO[k + 1] = PO[k]; k--; } PC[k + 1] = c; PO[k + 1] = o; }
   // goods on sale that draw no bid: the price talked of comes down to the cheapest asking, or drifts down where sellers name none.
   // An asking above the known price that nobody pays is not a price, and moves nothing.
