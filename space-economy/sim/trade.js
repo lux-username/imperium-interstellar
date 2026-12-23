@@ -13,7 +13,7 @@ const arr = () => new Float64Array(G);
 export const newHouse = () => ({ cash: 0, fund: 0, H: 0, bv: 0, legs: [], rr: 0, util: 0, out: 0, prof: 0, hbid: 0, hat: -1, charter: 0, tons: 0 });
 
 function newLeg(a, b, rt) {
-  return { a, b, d: rt.d, pay: rt.pay, j: rt.j, f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], cb: [arr(), arr()], n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
+  return { a, b, d: rt.d, pay: rt.pay, j: rt.j, way: [Array.from({ length: JUMPS - 1 }, arr), Array.from({ length: JUMPS - 1 }, arr)], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], cb: [arr(), arr()], n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
     hull: 0, tank: 0, fbid: 0, fat: a, pb: [0, 0], pn: [0, 0], oh: 0, sub: 0, subBy: -1, subUntil: 0, vol: 0, pax: 0 };
 }
 
@@ -48,7 +48,8 @@ export function linkWorlds(g) {
   for (const a of g.open) {
     const wa = W[a], m = wa.mer, have = new Set(m.legs.map(l => l.b));
     for (const b of g.open) { const rt = b !== a && R.get(a * n + b); if (rt && !have.has(b)) m.legs.push(newLeg(a, b, rt)); }
-    for (const leg of m.legs) { const rt = R.get(a * n + leg.b); if (rt) { leg.d = rt.d; leg.pay = rt.pay; leg.j = rt.j; }   // a new port between may shorten the run
+    for (const leg of m.legs) { const rt = R.get(a * n + leg.b); if (rt) { for (let dir = 0; dir < 2; dir++) for (let s = rt.j - 1; s < leg.j - 1; s++) { const x = leg.way[dir][s]; for (let c = 0; c < G; c++) { leg.cargo[dir][c] += x[c]; x[c] = 0; } }
+        leg.d = rt.d; leg.pay = rt.pay; leg.j = rt.j; }   // a new port between may shorten the run
       wa.links.push({ leg, dir: 0 }); W[leg.b].links.push({ leg, dir: 1 }); }
   }
 }
@@ -125,7 +126,9 @@ export function tradeBids(g) {
       for (let dir = 0; dir < 2; dir++) {
         const src = dir ? wb : wa, dst = dir ? wa : wb, f = leg.f[dir], b = leg.bid[dir], cargo = leg.cargo[dir], hold = leg.hold[dir], sell = leg.sell[dir];
         for (const c of CARGO) {
-          const q = cargo[c] + hold[c]; sell[c] = q; cargo[c] = 0;
+          // a cargo is a fortnight on the way for every jump of the run
+          let come = cargo[c]; for (let s = 0; s < leg.j - 1; s++) { const x = leg.way[dir][s][c]; leg.way[dir][s][c] = come; come = x; }
+          const q = come + hold[c]; sell[c] = q; cargo[c] = 0;
           // a landed cargo is first asked at what the next load would cost landed; what stands unsold from the fortnight before is marked down a tenth each fortnight, but not below what the good has usually fetched there: it keeps, and the house would sooner wait
           if (q > 0) { const landed = src.pe[c] + leg.oh; leg.cb[dir][c] = hold[c] > 0 && leg.cb[dir][c] > 0 ? Math.min(landed, Math.max(0.9 * leg.cb[dir][c], dst.pl[c])) : landed; offerFree(dst, c, q, leg.cb[dir][c]); } else leg.cb[dir][c] = 0;
           const tons = f[c] * pf, money = tons * src.pe[c]; b[c] = money;
