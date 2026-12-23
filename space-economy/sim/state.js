@@ -98,17 +98,20 @@ function kitFor(g, cw, mw, n) {
   // plant for about a third of the hands; the rest begin on plots where there is land, and find work as the colony builds
   // where the air is free and there is land, plant for about a third of the hands: the rest begin on plots and find work as the colony builds.
   // where air must be bought, every hand needs a wage from the first day.
-  if (cw.lsNeed <= 0) lines.push(["FARM", 0.1], ["WATR", 0.01], ["BASM", 0.03], ["SERV", 0.05], ["PORT", 0.005]);
+  // the waterworks is sized to what the settlers drink and their hydroponics take, with a fifth to spare, as far as the world's water allows
+  const ws = SECT[si.WATR], wcap = cw.nat.water, wq = 1.2 * n * (NEED.WAT + (cw.nat.land > 0 ? 0 : (SECT[si.HYD].ins.find(([k]) => k === gi.WAT) || [0, 0])[1] * (NEED.FOOD + COMFORT.FOOD)));
+  const wsh = wcap > 0 ? -wcap / ws.prod * Math.log(1 - Math.min(0.9, wq / wcap)) / workers : 0;
+  if (cw.lsNeed <= 0) lines.push(["FARM", 0.1], ["WATR", wsh], ["BASM", 0.03], ["SERV", 0.05], ["PORT", 0.005]);
   else {
     // the life-support works are sized to make all the air the settlers breathe, at what a works of that size really turns out, with a fifth to spare
     const ls = SECT[si.LIFE]; let h = n * cw.lsNeed / ls.prod; for (let i = 0; i < 20; i++) h = n * cw.lsNeed / (ls.prod * Math.min(1, (Math.max(h, 100) / ls.scale) ** SCALE_EXP));
     const lsShare = Math.min(0.5, 1.2 * h / workers);
-    lines.push([cw.nat.land > 0 ? "FARM" : "HYD", 0.08], ["LIFE", lsShare], ["WATR", 0.02], ["BASM", 0.05], ["SERV", 0.15], ["PORT", 0.005]);
+    lines.push([cw.nat.land > 0 ? "FARM" : "HYD", 0.08], ["LIFE", lsShare], ["WATR", wsh], ["BASM", 0.05], ["SERV", 0.15], ["PORT", 0.005]);
     if (staple) lines.push([staple, Math.max(0.1, 0.69 - lsShare)]);
   }
   // no state digs more than it can sell: the staple's works are planned for at most a quarter of what the mother world buys of it in a year.
   // Where the air is free the rest of the settlers start on plots; where it is not, the whole expedition is cut to the size of its market.
-  let nMax = Infinity;
+  let nMax = wcap > 0 ? 0.9 * wcap / (wq / n) : 0;   // no more settlers than the world's water will serve
   if (staple) {
     const sec = SECT[si[staple]], capH = 0.25 * (mw.dem[sec.o] / Math.max(mw.pe[sec.o], 1e-9)) / (sec.prod * DT);
     if (cw.lsNeed <= 0) lines.push([staple, Math.min(0.1, capH / workers)]);
@@ -140,6 +143,7 @@ function pickTarget(g, w) {
   const W = g.worlds, n = W.length, D = g.map.D; let best = null, bs = 0;
   for (const c of W) {
     if (c.on || c.claimed) continue; const d = D[w.i * n + c.i]; if (d < 1 || d > REACH) continue;
+    if (0.9 * c.nat.water < 1.2 * COLONY_MIN * NEED.WAT) continue;   // nobody plants a settlement where there is not the water for the smallest one
     let v = worth(g, w, c, SECT[si.FARM], "land");
     for (const [id, nat] of STAPLES) v += worth(g, w, c, SECT[si[id]], nat);
     v *= (0.5 + g.rng()) / (d * (1 + 10 * c.lsNeed) * (1 + 3 * (c.failed || 0)));   // a world where air must be made is worth less, and so is one where settlements have already died
