@@ -193,7 +193,7 @@ export function bids(w) {
       // and a workplace is worth what it brings in over the wage for as long as it lasts, at the return owners ask: no more is paid for its machines and metal than that leaves
       const k0 = sec.kit[0], k1 = sec.kit[1], c0 = k0 * pe[MAC], c1 = k1 * pe[HVY], wr = f.L > 0 ? f.wage : w.wbar, worth = Math.max(0, f.avp - wr) * TPY / (RHO + DEPREC);
       f.klim[0] = k0 > 0 ? (worth - c1) / k0 : 0; f.klim[1] = k1 > 0 ? (worth - c0) / k1 : 0;
-      if (f.klim[0] > 0 && f.klim[1] > 0) { const lay = SPEND * f.inv, b0 = lay * c0 / (c0 + c1), b1 = lay - b0; f.kbid[0] = b0; f.kbid[1] = b1; f.klim[0] = bidAt(w, MAC, b0, f.klim[0]); f.klim[1] = bidAt(w, HVY, b1, f.klim[1]); }
+      if (f.klim[0] > 0 && f.klim[1] > 0) { const lay = 2 * DT * f.inv,   /* a plant fund is laid out over half a year: works are not built in a fortnight */ b0 = lay * c0 / (c0 + c1), b1 = lay - b0; f.kbid[0] = b0; f.kbid[1] = b1; f.klim[0] = bidAt(w, MAC, b0, f.klim[0]); f.klim[1] = bidAt(w, HVY, b1, f.klim[1]); }
       else { f.cash += f.inv; f.inv = 0; }   // plant money for a workplace that would not earn its cost goes back to the till, and from there to the owners
     }
   }
