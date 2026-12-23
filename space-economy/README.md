@@ -51,7 +51,7 @@ Numbers Lukas set or accepted: home worlds start up to 1.5 times as crowded as t
 
 ## What is known to be weak
 
-- About one colony in four or five still fails and is abandoned, mostly airless or thin-air mining settlements, usually after one to three generations. Breathable worlds almost always take.
+- About one colony in three still fails and is abandoned (90 of 247 across twelve 300-year histories), mostly airless or thin-air mining settlements, usually after one to three generations. Breathable worlds almost always take.
 - Every home world fills up until families stop growing, which the rules put at half of ordinary comforts met. After 300 years home worlds hold 25 to 35 billion, meet 40% to 70% of their comforts, and nobody is out of work. Wages and prices both fall to a fraction of where they began, because the money stock is fixed while the people multiply.
 - Prices are calm on home worlds (a typical fortnight moves food 1%, manufactures a few per cent) but jumpy at colonies: on a colony of under ten million a typical fortnight moves food and manufactures by a third, because cargoes land in lumps and nobody there holds stock against a bad month.
 - Fleets and yards boom and bust.
