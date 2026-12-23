@@ -88,3 +88,7 @@ Sources for the checked lines: Reserve Bank of Australia conference paper on ste
 | A settlement of fewer than 20 people, more than a year old, is struck off and its money goes to the capital | Bookkeeping: below that it is not an economy |
 | A state weighs a site where a settlement died at a quarter | States remember |
 | Colony expeditions sized to a quarter of the mother's yearly market for the staple | No state digs more than it can sell |
+| A merchant house bids no more to have a ton handled in port than it costs to carry it, and no more for fuel than the rest of the run costs | A buyer's own limit, but the size of it is a guess; because every bidder for port hands uses it, it works as a ceiling on the port fee, and a crowded port shares its hands out evenly instead of to the cargo that would pay most |
+| A works whose goods on offer reach three times what sells stops taking hands | Makers do not pile up stock without end; the threshold is a guess |
+| A works buys no materials while they cost more than its product is talked at | Nobody buys stuff to make a loss; but the product's talked price is often the works' own asking |
+| Owners enlarge a paying line by at most a fifth of its plant or of its market a year; a house lays out at most half its purse on cargo in a fortnight | Building takes time and nobody stakes everything; both sizes are guesses |
