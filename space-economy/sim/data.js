@@ -89,7 +89,7 @@ export const DIE_BASE = 0.02;      // yearly deaths scale: rate = DIE_BASE * s /
 
 // ---------- work ----------
 export const MATCH = 0.3;          // share of the workless who can be placed in a fortnight
-export const QUIT = 0.03;          // share of a line's workers who look elsewhere per fortnight, times the pay gap
+export const QUIT = 0.03;          // share of a line's workers who look at places elsewhere per fortnight, times the rise on offer
 export const WAGE_ADJ = 0.1;       // how fast posted pay moves with unfilled places or idle hands
 export const LAYOFF = 0.15;        // share of unwanted hands let go per fortnight
 export const HIRE = 0.3;           // share of wanted places a line opens per fortnight

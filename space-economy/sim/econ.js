@@ -96,21 +96,15 @@ export function labour(w) {
     const elig = seekers * (f.wage >= plotVal ? 1 : 1 - w.plotShare), h = Math.min(f.V, elig * f.V * f.wage / sumVW);
     if (h > 0) { moveWorkers(pool.hh, pool.N * PART, f.hh, h); pool.N -= h / PART; f.L += h; f.V -= h; placed += h; }
   }
-  // moves between lines toward better pay
-  let v = 0, vw = 0; for (let s = 0; s < NS; s++) { v += F[s].V; vw += F[s].V * F[s].wage; }
-  if (v > 0) {
-    const wv = vw / v; let Q = 0, R = 0;
-    for (let s = 0; s < NS; s++) { const f = F[s]; f.qt = f.L > 0 && f.wage < wv ? QUIT * f.L * (1 - f.wage / wv) : 0; Q += f.qt; if (f.wage >= wv) R += f.V; }
-    if (Q > 0 && R > 0) {
-      const k = Math.min(1, R / Q), take = Math.min(1, Q / R);
-      for (let s = 0; s < NS; s++) { const f = F[s]; if (f.qt > 0) { const d = f.qt * k; f.moved = d; } else f.moved = 0; }
-      for (let s = 0; s < NS; s++) { const f = F[s]; if (f.wage >= wv && f.V > 0) { const d = f.V * take; f.L += d; f.V -= d; f.gain = d; } else f.gain = 0; }
-      // money follows: pooled then shared out
-      let mm = 0, tot = 0; for (let s = 0; s < NS; s++) { const f = F[s]; if (f.moved > 0) { const m = f.hh.m * f.moved / f.L; f.hh.m -= m; mm += m; f.L -= f.moved; } tot += f.gain; }
-      if (tot > 0) for (let s = 0; s < NS; s++) { const f = F[s]; if (f.gain > 0) f.hh.m += mm * f.gain / tot; }
-    }
+  // Moves between lines toward better pay. Each fortnight a share of a line's hands look at the places posted elsewhere, the more of them the bigger the rise on offer,
+  // and the best-paying places fill first.
+  const ord = []; for (let s = 0; s < NS; s++) { const f = F[s]; f.L0 = f.L; f.moved = 0; if (f.V > 0) ord.push(s); }
+  ord.sort((a, b) => F[b].wage - F[a].wage);
+  for (const j of ord) { const fj = F[j]; let tot = 0;
+    for (let s = 0; s < NS; s++) { const f = F[s]; f.av = s !== j && f.L0 > 0 && f.wage < fj.wage ? Math.max(0, QUIT * f.L0 * (1 - f.wage / fj.wage) - f.moved) : 0; tot += f.av; }
+    if (tot <= 0) continue; const k = Math.min(1, fj.V / tot);
+    for (let s = 0; s < NS; s++) { const f = F[s], d = Math.min(f.L, f.av * k); if (d <= 0) continue; moveWorkers(f.hh, f.L, fj.hh, d); f.L -= d; f.moved += d; fj.L += d; fj.V -= d; }
   }
-  // leaving a line for a plot when the plot is worth more than the pay
   if (w.plotShare >= 1) for (let s = 0; s < NS; s++) { const f = F[s]; if (f.L > 0 && f.wage < plotVal) { const d = QUIT * f.L * (1 - f.wage / plotVal); moveWorkers(f.hh, f.L, pool.hh, d); f.L -= d; pool.N += d / PART; } }
   // posted pay: up when places stay empty, down when hands stand idle
   let Ltot = 0; for (let s = 0; s < NS; s++) Ltot += F[s].L;
@@ -206,7 +200,7 @@ export function bids(w) {
   if (B > 0) { sb[SVC] = B * 0.6; sb[BAS] = B * 0.2; sb[HVY] = B * 0.2; for (let g = 0; g < G; g++) bid[g] += sb[g]; }
   // what local producers put on sale
   for (let g = 0; g < G; g++) w.fo[g].length = 0;
-  for (let s = 0; s < NS; s++) if (s !== CREW) { const f = F[s], o = SECT[s].o; f.offer = o === SVC || o === PRT ? f.out : f.out * RELEASE; off[o] += f.offer; }
+  for (let s = 0; s < NS; s++) if (s !== CREW) { const f = F[s], o = SECT[s].o; f.offer = o === SVC || o === PRT ? f.out : f.out * Math.min(1, RELEASE * Math.max(1, w.seen[o] > 0.5 && w.pl[o] > 0 ? w.pe[o] / w.pl[o] : 1)); off[o] += f.offer; }   // a maker sells out of its warehouse faster the further the price stands above the usual
   for (let g = 0; g < G; g++) w.sup[g] = off[g];
 }
 
