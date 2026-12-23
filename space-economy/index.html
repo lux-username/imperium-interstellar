@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quadrant chronicle</title>
+<meta name="claude:search" content="A space-trade economy simulator that plays out three centuries of settlement in one quadrant of hex-mapped stars. Pick a starting scenario and a seed, then scrub backwards and forwards through the years on a star chart with map modes for flags, people, living standards, wages, trade, migration, livelihoods, prices and planets. A dark navigational chart with a world detail panel, a chronicle of colonies, wars, plagues and booms, and a table of governments.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Marcellus&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* layout: a brass-on-slate navigator's chart. Controls on top, chart left, the selected world and the chronicle right. One committed dark theme. */
+  color-scheme: dark;
+  --deep: #0f141d;      /* the void behind the chart */
+  --panel: #171e2b;     /* cards and controls */
+  --line: #2a3447;      /* hex grid, rules */
+  --ink: #e8e2d2;       /* chart-paper white */
+  --dim: #909aad;       /* secondary text */
+  --brass: #e0a33a;     /* accent: selection, the present year */
+  --bad: #d9654f;       /* war, plague, loss */
+  --good: #6fbfa6;      /* gain */
+  --display: "Marcellus", "Palatino Linotype", Georgia, serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--deep); color: var(--ink); font: 14px/1.45 var(--body); }
+body { padding: 16px; }
+h1 { font: 400 26px/1.1 var(--display); letter-spacing: .02em; margin: 0; text-wrap: balance; }
+h2 { font: 400 18px/1.2 var(--display); margin: 0; letter-spacing: .02em; text-wrap: balance; }
+h3 { font: 600 11px/1.2 var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--dim); margin: 0; }
+.num, td.n { font-variant-numeric: tabular-nums; }
+.wrap { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+header p { margin: 4px 0 0; color: var(--dim); max-width: 60ch; }
+.setup { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+label.f { display: flex; flex-direction: column; gap: 3px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+select, input[type=number], button { font: 500 14px var(--body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 7px 10px; }
+input[type=number] { width: 84px; }
+button { cursor: pointer; }
+button:hover { border-color: var(--dim); }
+button.go { background: var(--brass); color: #1b1407; border-color: var(--brass); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+.time { display: flex; flex-direction: column; gap: 8px; }
+.time .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+#year { font: 400 24px/1 var(--display); min-width: 5.5em; }
+#scrub { flex: 1; min-width: 180px; accent-color: var(--brass); }
+#trend { width: 100%; height: 84px; display: block; cursor: pointer; }
+.main { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.mapcol { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.modes button { padding: 5px 10px; font-size: 13px; border-radius: 99px; }
+.modes button[aria-pressed=true] { background: var(--ink); color: var(--deep); border-color: var(--ink); }
+#good { display: none; }
+#mapbox { position: relative; }
+#map { width: 100%; display: block; border-radius: 6px; background: #0b1017; border: 1px solid var(--line); cursor: crosshair; touch-action: manipulation; }
+#tip { position: absolute; pointer-events: none; background: #05080dee; border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; font-size: 12px; display: none; white-space: nowrap; z-index: 2; }
+#legend { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--dim); font-size: 12px; align-items: center; min-height: 20px; }
+#legend i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+#legend .ramp { width: 120px; height: 9px; border-radius: 2px; display: inline-block; vertical-align: 0; margin: 0 6px; }
+.side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px 14px; margin: 10px 0 0; }
+.kv div b { display: block; font: 500 17px/1.2 var(--body); font-variant-numeric: tabular-nums; }
+.kv div span { font-size: 11px; color: var(--dim); letter-spacing: .04em; text-transform: uppercase; }
+.pill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; margin: 0 4px 0 0; white-space: nowrap; }
+.sub { color: var(--dim); margin: 3px 0 0; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px 20px; margin-top: 14px; }
+.bars { display: flex; flex-direction: column; gap: 4px; margin-top: 7px; }
+.bar { display: grid; grid-template-columns: 9.5em 1fr 5.6em; gap: 8px; align-items: center; font-size: 12.5px; }
+.bar u { display: block; height: 7px; border-radius: 2px; background: var(--brass); text-decoration: none; min-width: 1px; }
+.bar em { font-style: normal; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; margin-top: 6px; }
+td, th { padding: 3px 6px 3px 0; text-align: left; border-bottom: 1px solid var(--line); vertical-align: baseline; }
+th { font: 600 11px var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+td.n, th.n { text-align: right; }
+.scroll { overflow-x: auto; }
+#spark { width: 100%; height: 44px; display: block; margin-top: 10px; }
+#log { list-style: none; margin: 8px 0 0; padding: 0; max-height: 330px; overflow-y: auto; display: flex; flex-direction: column; }
+#log li { display: grid; grid-template-columns: 3.6em 12px 1fr; gap: 8px; padding: 4px 4px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 13px; }
+#log li:hover { background: #ffffff0a; }
+#log li time { color: var(--dim); font-variant-numeric: tabular-nums; }
+#log li i { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; }
+footer { color: var(--dim); font-size: 12px; max-width: 80ch; }
+@media (max-width: 880px) { .main { grid-template-columns: 1fr; } body { padding: 12px; } }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Quadrant chronicle</h1>
+      <p id="blurb"></p>
+    </div>
+    <div class="setup">
+      <label class="f" for="scn">Starting scenario<select id="scn"></select></label>
+      <label class="f" for="seed">Seed<input id="seed" type="number" min="1" max="99999" value="1"></label>
+      <label class="f" for="span">Years<select id="span"><option>150</option><option selected>300</option><option>500</option></select></label>
+      <button class="go" id="run" type="button">Run a new history</button>
+    </div>
+  </header>
+
+  <section class="card time" aria-label="Time">
+    <div class="row">
+      <div id="year" class="num">Year 0</div>
+      <button id="play" type="button" aria-pressed="false">Play</button>
+      <input id="scrub" type="range" min="0" max="0" value="0" step="1" aria-label="Year shown">
+      <span id="status" class="sub" style="margin:0"></span>
+    </div>
+    <canvas id="trend" aria-label="People and trade over the years; click to jump to a year"></canvas>
+  </section>
+
+  <div class="main">
+    <div class="mapcol">
+      <div class="modes" id="modes" role="group" aria-label="Map mode"></div>
+      <select id="good" aria-label="Good whose price is mapped"></select>
+      <div id="mapbox"><canvas id="map"></canvas><div id="tip"></div></div>
+      <div id="legend"></div>
+    </div>
+    <div class="side">
+      <section class="card" id="world" aria-live="polite"></section>
+      <section class="card">
+        <h3>Governments</h3>
+        <div class="scroll"><table id="pols"></table></div>
+      </section>
+      <section class="card">
+        <h3>Chronicle up to the year shown</h3>
+        <ul id="log"></ul>
+      </section>
+    </div>
+  </div>
+  <footer>Every price here is a market price and the money stock never changes: each payment moves money from one holder to another. A fortnight is one step; the chart keeps one frame a year. The same scenario and seed always give the same history.</footer>
+</div>
+<script type="module" src="ui/app.js"></script>
+</body>
+</html>

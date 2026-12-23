@@ -1,2 +1,2 @@
-{ "name": "space-economy", "private": true, "type": "module", "version": "0.1.0",
-  "scripts": { "test": "node tests/check.js", "build": "node build.js" } }
+{ "name": "space-economy", "private": true, "type": "module", "version": "0.2.0",
+  "scripts": { "test": "node tests/check.js", "start": "python3 -m http.server 8765", "survey": "node tools/sum.js 300 1,2,3" } }

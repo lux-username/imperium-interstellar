@@ -62,7 +62,7 @@ export function tradeBids(g) {
           else if (mg > 0.1 && Hfree > 0 && hold[k] <= 0) v = FLOW_SEED * leg.pay * Hfree / (2 * m.legs.length) * Math.min(1, mg);
           if (v > vmax) v = vmax;
           if (mg > best) best = mg;
-          f[k] = v; sum += v;
+          f[k] = v; sum += v * hf;   // hull is wanted for what the ports can really load
         }
         leg.px[dir] = closed ? 0 : leg.pw[dir] * BERTH; leg.w[dir] = sum;
       }
@@ -89,7 +89,7 @@ export function tradeBids(g) {
           const q = cargo[c] + hold[c]; sell[c] = q; cargo[c] = 0;
           if (q > 0) { leg.cb[dir][c] = src.pe[c] + leg.oh; offerFree(dst, c, q, leg.cb[dir][c]); }   // not sold below what the next load would cost landed
           const tons = f[c] * pf, money = tons * src.pe[c]; b[c] = money;
-          if (money > 0) { src.bid[c] += money; src.want[c] += tons; src.bidL[c] += money; }
+          if (money > 0) { src.bid[c] += money; src.want[c] += tons; }
         }
       }
       // fuel for the next two fortnights of jumping, and port hands at both ends; a house will not pay more for fuel than the rest of the run costs it, nor more to have a ton handled than to carry it
@@ -148,7 +148,7 @@ export function tradeSettle(g) {
       leg.vol += 0.1 * (tons - leg.vol); tonsAll += tons;
     }
     if (m.hbid > 0) { const yw = W[m.hat]; if (yw.tr[HUL]) { const pay = m.hbid * yw.bf[HUL]; m.H += pay / yw.p[HUL]; m.bv += pay; m.fund -= pay; if (m.fund < 0) m.fund = 0; } }
-    m.cash += got - spent; if (m.cash < 0) { g.neg++; m.cash = 0; }
+    m.cash += got - spent; if (m.cash < 0) { g.neg -= m.cash; m.cash = 0; }
     m.tons += 0.1 * (tonsAll - m.tons);
     // the books: what the fleet really earns on what it would cost to replace
     const wages = crew.paid || 0, val = m.bv;

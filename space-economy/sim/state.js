@@ -85,7 +85,7 @@ export function stateSettle(g) {
       if (w.navyCrew > 0 && crew.Ld > 0) { const pay = Math.min(st.cash, (crew.paid || 0) * w.navyCrew / crew.Ld); st.cash -= pay; w.mer.cash += pay; }
       w.navyCrew = p.navy * CREW_PER_TON;
     }
-    if (st.cash < 0) { g.neg++; st.cash = 0; }
+    if (st.cash < 0) { g.neg -= st.cash; st.cash = 0; }   // counted, and checked by the tests: it should never be more than rounding
   }
 }
 

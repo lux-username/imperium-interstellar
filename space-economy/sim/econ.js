@@ -17,7 +17,7 @@ export const newFirm = () => ({ cash: 0, K: 0, L: 0, wage: 0, out: 0, inp: new F
 export function openWorld(w) {
   w.on = true;
   w.pe = new Float64Array(G).fill(1); w.pl = new Float64Array(G).fill(1); w.p = new Float64Array(G); w.bid = new Float64Array(G); w.off = new Float64Array(G);
-  w.bidL = new Float64Array(G); w.sup = new Float64Array(G); w.tr = new Uint8Array(G); w.vol = new Float64Array(G);
+  w.sup = new Float64Array(G); w.tr = new Uint8Array(G); w.vol = new Float64Array(G);
   w.want = new Float64Array(G); w.imp = new Float64Array(G); w.exp = new Float64Array(G);
   w.f = SECT.map(() => newFirm()); w.f.forEach(f => (f.acct = f));
   w.pool = { N: 0, hh: newHH() }; w.own = { N: 0, hh: newHH() };
@@ -197,7 +197,7 @@ export function bids(w) {
   // what local producers put on sale
   for (let g = 0; g < G; g++) w.fo[g].length = 0;
   for (let s = 0; s < NS; s++) if (s !== CREW) { const f = F[s], o = SECT[s].o; f.offer = o === SVC || o === PRT ? f.out : f.out * RELEASE; off[o] += f.offer; }
-  for (let g = 0; g < G; g++) { w.bidL[g] = bid[g]; w.sup[g] = off[g]; }
+  for (let g = 0; g < G; g++) w.sup[g] = off[g];
 }
 
 // ---------- the market ----------
