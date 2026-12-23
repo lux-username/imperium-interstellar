@@ -35,6 +35,8 @@ const shut = (g, w, home) => w.block >= 0 && w.block !== g.worlds[home].pol;   /
 // a house keeps a working purse: a quarter-year of what it lays out, or two months of the cargoes it would carry if it had the money, and never less than a fiftieth of what its ships cost
 const purse = m => Math.max(6 * m.out, 0.02 * m.bv);
 const ROOM = new Float64Array(G);
+// Port hands are worth to a ship what its own boats would cost it instead: worked by its own boats it turns round LIGHTER of a cargo, so each ton costs it 1/LIGHTER of the run.
+const BOATS = 1 / LIGHTER - 1;
 export function tradeBids(g) {
   const W = g.worlds;
   for (const a of g.open) { const w = W[a]; w.imp.fill(0); w.exp.fill(0); w.pwant = 0; }
@@ -48,7 +50,7 @@ export function tradeBids(g) {
       const closed = shut(g, wb, a) || shut(g, wa, a);
       const pf = wa.seen[FUL] > 0.5 ? (wb.seen[FUL] > 0.5 ? Math.min(wa.pe[FUL], wb.pe[FUL]) : wa.pe[FUL]) : wb.seen[FUL] > 0.5 ? wb.pe[FUL] : wa.pe[FUL];
       leg.fat = wa.seen[FUL] > 0.5 || wb.seen[FUL] <= 0.5 ? a : leg.b;
-      const run = (cw + capc) / leg.pay, oh = run + FUEL_PER_JUMP * leg.d * Math.min(pf, (cw + capc) / (FUEL_PER_JUMP * leg.d)) / leg.pay + Math.min(run, wa.seen[PRT] > 0.5 ? wa.pe[PRT] : 0) + Math.min(run, wb.seen[PRT] > 0.5 ? wb.pe[PRT] : 0);
+      const run = (cw + capc) / leg.pay, oh = run + FUEL_PER_JUMP * leg.d * Math.min(pf, (cw + capc) / (FUEL_PER_JUMP * leg.d)) / leg.pay + Math.min(run * BOATS, wa.seen[PRT] > 0.5 ? wa.pe[PRT] : 0) + Math.min(run * BOATS, wb.seen[PRT] > 0.5 ? wb.pe[PRT] : 0);
       leg.oh = oh; leg.run = run; const hf = Math.max(0.05, leg.pfl || 1);
       for (let dir = 0; dir < 2; dir++) {
         const src = dir ? wb : wa, dst = dir ? wa : wb, duty = dutyAt(g, dst, a), f = leg.f[dir], hold = leg.hold[dir]; let sum = 0;
@@ -109,7 +111,7 @@ export function tradeBids(g) {
       const fn = FUEL_PER_JUMP * leg.d * leg.hull, fw = W[leg.fat]; leg.flim = leg.run * leg.pay / (FUEL_PER_JUMP * leg.d); leg.fbid = Math.max(0, 2 * fn - leg.tank) * Math.min(fw.pe[FUL], leg.flim); side += leg.fbid;
       const tons = leg.w[0] + leg.w[1] + leg.px[0] + leg.px[1];
       for (let e = 0; e < 2; e++) { const pw = e ? wb : wa; leg.pn[e] = tons; if (pw.seen[PRT] <= 0.5 && tons > 0 && pw.pe[PRT] < leg.run) { pw.pe[PRT] = leg.run; pw.pl[PRT] = leg.run; }   // where no port hands are to be had, the house makes known what it would pay
-        leg.pb[e] = tons * Math.min(pw.pe[PRT], leg.run); side += leg.pb[e]; pw.portWant += tons; }
+        leg.pb[e] = tons * Math.min(pw.pe[PRT], leg.run * BOATS); side += leg.pb[e]; pw.portWant += tons; }
     }
     // fuel and port hands together take no more than the other half of the purse
     const ks = side > 0.5 * m.cash ? 0.5 * m.cash / side : 1;
