@@ -305,7 +305,7 @@ function fortune(g, w) {
   if (w.pop < 1000) return;
   const x = r();
   if (x < R.plague * DT) {
-    if (w.sick > 0) return; const kill = 0.05 + 0.35 * r() * r(), yrs = 1 + r.int(3);
+    if (w.sick > 0) return; const kill = 0.1 + 0.5 * r() * r(), yrs = 1 + r.int(3);
     w.sick = 1 - (1 - kill) ** (1 / (yrs * TPY)); w.fx.push({ until: g.t + yrs * TPY, kind: "plague" });
     say(g, "plague", w.i, `Plague on ${w.name}: about ${Math.round(kill * 100)}% will die over ${yrs} year${yrs > 1 ? "s" : ""}`);
   } else if (x < (R.plague + R.blight) * DT) {
@@ -320,9 +320,9 @@ function fortune(g, w) {
     if (w.fert > 1) return; w.fert = 2; w.fx.push({ until: g.t + 15 * TPY, kind: "boom" });
     say(g, "boom", w.i, `A generation of large families begins on ${w.name}`);
   } else if (x < (R.plague + R.blight + R.strike + R.boom + R.quake) * DT) {
-    const hit = 0.05 + 0.2 * r(); for (const f of w.f) { f.K *= 1 - hit; f.bv *= 1 - hit; }
-    w.sick = Math.max(w.sick || 0, 1 - 0.99 ** (1 / TPY) ** 1); w.fx.push({ until: g.t + TPY, kind: "sack" });
-    say(g, "quake", w.i, `Catastrophe on ${w.name}: ${Math.round(hit * 100)}% of its works are destroyed`);
+    if (w.sick > 0) return; const hit = 0.1 + 0.4 * r() * r(), kill = hit / 2; for (const f of w.f) { f.K *= 1 - hit; f.bv *= 1 - hit; }
+    w.sick = 1 - (1 - kill) ** (1 / TPY); w.fx.push({ until: g.t + TPY, kind: "sack" });
+    say(g, "quake", w.i, `Catastrophe on ${w.name}: ${Math.round(hit * 100)}% of its works are destroyed and about ${Math.round(kill * 100)}% of its people die within the year`);
   }
 }
 
