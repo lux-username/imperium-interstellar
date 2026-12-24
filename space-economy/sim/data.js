@@ -78,7 +78,7 @@ export const SAVE = 0.3;           // share of owners' spending that goes into n
 export const RHO = 0.05;           // yearly return owners want before they build
 export const SUBS_LAND = 4;        // a plot takes this many times the land a farm needs per ton
 export const TAX = 0.02;           // income tax
-export const DUTY = 0.03;          // customs on cargo value, landed and lifted
+export const DUTY = 0.03;          // the toll every empire takes on the value of cargo landed at its ports, unless the scenario gives it another
 export const STATE_SPEND = 0.1;    // share of its treasury a state spends per fortnight
 
 // ---------- people ----------
@@ -88,8 +88,7 @@ export const LEAVE_COMF = 0.002;   // yearly share leaving when only comforts ar
 export const DIE_BASE = 0.02;      // yearly deaths scale: rate = DIE_BASE * s / (1 - s + DIE_BASE), s = unmet share of needs
 
 // ---------- work ----------
-export const MATCH = 0.3;          // share of the workless who can be placed in a fortnight
-export const QUIT = 0.03;          // share of a line's workers who look at places elsewhere per fortnight, times the rise on offer
+export const QUIT = 0.03;          // share of people who can train into new work per fortnight: of a line's hands (times the rise on offer), of the unemployed and of the peasants
 export const WAGE_ADJ = 0.1;       // how fast posted pay moves with unfilled places or idle hands
 export const LAYOFF = 0.15;        // share of unwanted hands let go per fortnight
 export const HIRE = 0.3;           // share of wanted places a line opens per fortnight
@@ -104,7 +103,7 @@ export const WORK_CAP = 2;         // fortnights of costs a firm keeps as workin
 // ---------- ships and trade ----------
 export const PAYLOAD = [0, 0.6, 0.45, 0.3];  // share of a hull left for cargo on a leg of 1, 2, 3 parsecs (the rest is drive and tankage)
 export const REACH = 3;            // parsecs: the longest single jump a trader makes
-export const JUMPS = 3;            // a house runs lines no further than this many jumps from home, refuelling at the ports between
+export const JUMPS = 3;            // a marine runs lines no further than this many jumps from home, refuelling at the ports between
 export const YARD_LEAN = 4;        // how hard hull orders lean to the cheaper yard: one a tenth dearer gets about a third fewer (invented)
 export const FUEL_PER_JUMP = 0.1;  // of hull tons, per parsec jumped
 export const CREW_PER_TON = 0.02;  // one hand per 50 tons
@@ -112,7 +111,7 @@ export const SHIP_LIFE = 40;       // years
 export const FLOW_ADJ = 0.3;       // how fast merchants scale a cargo up or down with its margin, or close the gap to what the far market shows it would take
 export const LIGHTER = 0.3;        // share of cargo a ship's own boats can work where no port hands are to be hired
 export const BERTH = 0.5;          // hold tons per migrant
-export const HOUSE_SEED = 0.002;   // share of owners' money that will back a first ship where a world has none
+export const HOUSE_SEED = 0.002;   // share of the chest that will back a first ship where an empire has none
 
 // ---------- states ----------
 export const COLONY_MIN = 20000;   // smallest expedition
@@ -120,14 +119,13 @@ export const COLONY_MAX = 200000;  // largest expedition
 export const COLONY_HOLD = 0.3;    // share of a crowded state's spending put by for the next expedition
 export const SUBSIDY_YEARS = 50;   // the mother state pays for a ship on the colony run this long (Lukas)
 export const SUBSIDY_HULL = 20000; // hull tons kept on the colony run by that subsidy
-export const TRIBUTE = 0.5;        // share of a colony's port and customs take sent to its mother (Lukas)
-export const FOREIGN_DUTY = 2;     // foreign ships pay this many times the duty at a colony (Lukas)
-export const DEFENCE = 0.1;        // share of a capital's spending that goes to the fleet in peace
-export const DEFENCE_WAR = 0.5;    // and in war
+export const FOREIGN_DUTY = 2;     // foreign ships pay this many times the toll (Lukas)
+export const DEFENCE = 0.1;        // share of an empire's spending that goes to warships in peace to begin with; each then moves its own between a tenth of this and the war share
+export const DEFENCE_WAR = 0.5;    // and in war, which is also the most it spends in an arms race
 export const ARM_PER_TON = 0.02;   // tons of arms a warship ton uses a year in peace (ten times that fighting)
 export const WAR_CHANCE = 0.004;   // a year, between states of equal strength, for each world of the one that lies within two jumps of the other
 export const BATTLE_LOSS = 0.04;   // share of the enemy's fighting strength each side sinks per fortnight of battle
-export const SIEGE_YEARS = 1;      // blockade before a world yields
+export const SIEGE_RATE = 2;         // a blockaded world that has lost half its living standard yields within about a year (invented)
 
 // ---------- fortune ----------
 export const EVENT_RATE = { plague: 1 / 250, blight: 1 / 150, strike: 1 / 300, boom: 1 / 200, quake: 1 / 400 };  // per settled world per year
@@ -135,6 +133,6 @@ export const EVENT_RATE = { plague: 1 / 250, blight: 1 / 150, strike: 1 / 300, b
 export const BUILD = 0.2;          // owners enlarge a paying line by at most this share of its plant a year
 export const BIRTH_COMF = 0.7;     // families stop growing when fewer than this share of their comforts are met
 export const LAND_PULL = 0.5;      // how much free land for the taking counts with those choosing where to go, against a whole good life (1)
-export const COLONY_POP = 5e7;     // a world this large will send out expeditions of its own
-export const REVOLT = 0.3;          // yearly chance that a daughter world as large as its mother throws off the tribute; less in proportion as it is smaller
+export const REVOLT = 0.3;          // yearly chance that a world as large as its capital, and able to get away with it, declares itself free; less in proportion as it is smaller
+export const AUTARKY = 0.05;        // a world that buys less than this share of its wage bill from the stars has nothing to fear from a blockade (invented)
 export const TRUCE_YEARS = 20;     // peace holds at least this long after a war

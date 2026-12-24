@@ -1,10 +1,12 @@
 // One world's economy for one fortnight: work, wages, bids, the market, production, payouts, people.
 // Money only ever moves between holders; nothing is created or destroyed here.
 import { G, gi, SECT, NS, si, TPY, DT, SCALE_EXP, DEPREC, PART, NEED, COMFORT, LUXURY, SPEND, OWN_SHARE, SAVE, RHO, SUBS_LAND, TAX,
-  STATE_SPEND, GROW_MAX, LEAVE_NEED, LEAVE_COMF, DIE_BASE, MATCH, QUIT, WAGE_ADJ, LAYOFF, HIRE, EXPECT, PANTRY, WORK_CAP, RELEASE, STOCK_TICKS, PLANT_SPREAD, BUILD, BIRTH_COMF, SHIFT } from "./data.js";
+  STATE_SPEND, GROW_MAX, LEAVE_NEED, LEAVE_COMF, DIE_BASE, QUIT, WAGE_ADJ, LAYOFF, HIRE, EXPECT, PANTRY, WORK_CAP, RELEASE, STOCK_TICKS, PLANT_SPREAD, BUILD, BIRTH_COMF, SHIFT } from "./data.js";
 
 const FOOD = gi.FOOD, WAT = gi.WAT, LS = gi.LS, MAC = gi.MAC, HVY = gi.HVY, SVC = gi.SVC, PRT = gi.PRT, BAS = gi.BAS, ARM = gi.ARM;
-const CREW = si.CREW, PORT = si.PORT, FARM = si.FARM;
+const CREW = si.CREW, PORT = si.PORT, YARD = si.YARD, FARM = si.FARM;
+// the port and the shipyard are the empire's own works: no owner on the world puts money into them or draws any out
+const IMPERIAL = s => s === PORT || s === YARD;
 const LUXV = new Float64Array(G); for (const k in LUXURY) LUXV[gi[k]] = LUXURY[k];
 const MAKERS = Array.from({ length: G }, (_, g) => SECT.map((s, i) => (s.o === g ? i : -1)).filter(i => i >= 0));
 const newFlow = () => ({ wage: 0, div: 0, tax: 0, build: 0, top: 0, repl: 0, sales: 0 });
@@ -90,8 +92,8 @@ export function labour(w) {
     }
     f.V = Math.max(0, target - f.L) * HIRE; sumV += f.V; sumVW += f.V * f.wage;
   }
-  // hiring from the workless
-  const seekers = pool.N * PART * MATCH; let placed = 0;
+  // hiring from the unemployed and the peasants: no more of them can train into a job in a fortnight than of those who change jobs
+  const seekers = pool.N * PART * QUIT; let placed = 0;
   if (seekers > 0 && sumVW > 0) for (let s = 0; s < NS; s++) {
     const f = F[s]; if (f.V <= 0) continue;
     const elig = seekers * (f.wage >= plotVal ? 1 : 1 - w.plotShare), h = Math.min(f.V, elig * f.V * f.wage / sumVW);
@@ -160,17 +162,15 @@ export function bids(w) {
   hhBids(w, w.pool.hh, w.pool.N, w.plotShare, false); for (let g = 0; g < G; g++) bid[g] += w.pool.hh.bid[g];
   // owners: part of their spending founds or enlarges the lines that pay
   // a line is enlarged in step with its size, or with the money already being spent on its product where there is no plant yet
-  let rs = 0; for (let s = 0; s < NS; s++) { const f = F[s]; const re = f.K > 0 ? Math.min(f.r, f.rr) : f.r; f.ex = s !== CREW && s !== PORT && re > RHO && (!SECT[s].nat || w.nat[SECT[s].nat] > 0) ? Math.min(1, (re - RHO) / RHO) * BUILD * DT * Math.max(f.bv, w.dem[SECT[s].o] * TPY) : 0; rs += f.ex; }
-  if (w.fleetEx > 0) rs += w.fleetEx;
-  let idleK = false; for (let s = 0; s < NS; s++) { const f = F[s]; if (s !== CREW && s !== PORT && f.Ld > f.L && f.avp > f.wage && f.cash < (f.wage + f.y * f.cin) * f.Ld * (WORK_CAP - 1)) idleK = true; }
+  let rs = 0; for (let s = 0; s < NS; s++) { const f = F[s]; const re = f.K > 0 ? Math.min(f.r, f.rr) : f.r; f.ex = s !== CREW && !IMPERIAL(s) && re > RHO && (!SECT[s].nat || w.nat[SECT[s].nat] > 0) ? Math.min(1, (re - RHO) / RHO) * BUILD * DT * Math.max(f.bv, w.dem[SECT[s].o] * TPY) : 0; rs += f.ex; }
+  let idleK = false; for (let s = 0; s < NS; s++) { const f = F[s]; if (s !== CREW && !IMPERIAL(s) && f.Ld > f.L && f.avp > f.wage && f.cash < (f.wage + f.y * f.cin) * f.Ld * (WORK_CAP - 1)) idleK = true; }
   let inv = hhBids(w, w.own.hh, w.own.N, 0, rs > 0 || idleK); for (let g = 0; g < G; g++) bid[g] += w.own.hh.bid[g];
   if (inv > 0) {
     w.own.hh.m -= inv; let need = 0, left = inv;
-    for (let s = 0; s < NS; s++) { const f = F[s]; f.top = s !== CREW && s !== PORT && f.Ld > f.L && f.avp > f.wage ? Math.max(0, (f.wage + f.y * f.cin) * f.Ld * (WORK_CAP - 1) - f.cash) : 0; need += f.top; }   // wages are already paid at this point of the fortnight
+    for (let s = 0; s < NS; s++) { const f = F[s]; f.top = s !== CREW && !IMPERIAL(s) && f.Ld > f.L && f.avp > f.wage ? Math.max(0, (f.wage + f.y * f.cin) * f.Ld * (WORK_CAP - 1) - f.cash) : 0; need += f.top; }   // wages are already paid at this point of the fortnight
     if (need > 0) { const k = Math.min(1, inv / need); for (let s = 0; s < NS; s++) { const f = F[s]; if (f.top > 0) { f.cash += f.top * k; left -= f.top * k; w.fl.top += f.top * k; } } }
     const put = Math.min(left, rs), k = rs > 0 ? put / rs : 0; w.own.hh.m += left - put; w.fl.build += put;
     for (let s = 0; s < NS; s++) { const f = F[s]; if (f.ex > 0) { const m = f.ex * k; f.inv += m * 0.8; f.cash += m * 0.2; } }
-    if (w.fleetEx > 0) w.fleetInv = (w.fleetInv || 0) + w.fleetEx * k;
   }
   // firms: materials for the next fortnight, and plant
   for (let s = 0; s < NS; s++) {
@@ -195,9 +195,9 @@ export function bids(w) {
       else { f.cash += f.inv; f.inv = 0; }   // plant money for a workplace that would not earn its cost goes back to the till, and from there to the owners
     }
   }
-  // the state spends on its court, works and guard (military spending is added by the state module)
+  // the world's government spends on its court, works and guard
   const st = w.st, sb = st.bid; sb.fill(0);
-  const B = st.cash * STATE_SPEND * (1 - (st.hold || 0));
+  const B = st.cash * STATE_SPEND;
   if (B > 0) { sb[SVC] = B * 0.6; sb[BAS] = B * 0.2; sb[HVY] = B * 0.2; for (let g = 0; g < G; g++) bid[g] += sb[g]; }
   // what local producers put on sale
   for (let g = 0; g < G; g++) w.fo[g].length = 0;
@@ -313,8 +313,8 @@ export function produce(w) {
     if (spare > 0 && re > -RHO && f.K > 0) { const rep = Math.min(spare, DEPREC * DT * f.bv * Math.min(1, 1 + re / RHO)); f.cash -= rep; f.inv += rep; spare -= rep; w.fl.repl += rep; }   // the allowance on what the plant cost, set aside while the plant still pays
     if (f.K <= 0 && f.L <= 0 && f.r <= RHO) { spare = f.cash + f.inv; f.inv = 0; f.cash = spare; }   // a dead line returns its money
     if (spare > 0) {
-      f.cash -= spare; const tax = spare * TAX; w.fl.div += spare; w.fl.tax += s === PORT ? 0 : tax;
-      if (s === PORT) { w.st.cash += spare; w.st.take += spare; } else { w.own.hh.m += spare - tax; w.st.cash += tax; }
+      f.cash -= spare; const tax = spare * TAX; w.fl.div += spare; w.fl.tax += IMPERIAL(s) ? 0 : tax;
+      if (IMPERIAL(s)) w.due += spare;   /* what the empire's works clear is owed to the empire's chest */ else { w.own.hh.m += spare - tax; w.st.cash += tax; }
     }
   }
 }
@@ -338,7 +338,7 @@ export function people(w) {
 }
 
 export function moneyOf(w) {
-  let m = w.pool.hh.m + w.own.hh.m + w.st.cash + (w.fleetInv || 0) + w.leave.m;
+  let m = w.pool.hh.m + w.own.hh.m + w.st.cash + (w.due || 0) + w.leave.m;
   if (w.sea) for (const x of w.sea) m += x.m;   // the purses of those still on the ships bound here
   for (let s = 0; s < NS; s++) { const f = w.f[s]; m += f.hh.m + (s === CREW ? 0 : f.cash) + f.inv; }
   return m;

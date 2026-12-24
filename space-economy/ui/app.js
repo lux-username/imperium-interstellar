@@ -14,7 +14,7 @@ const GROUPS = [
   { name: "Services", col: "#9a8fd8", ids: ["SERV"] },
   { name: "Port and ships", col: "#5fc9c0", ids: ["PORT", "CREW"] },
 ];
-const PLOTS = { name: "Plots: living off the land", col: "#7d8a6b" };
+const PLOTS = { name: "Peasants on their own plots", col: "#7d8a6b" };
 const GROUP_OF = SECT.map(s => GROUPS.findIndex(gr => gr.ids.includes(s.id)));
 const EV_COL = { colony: "#e0a33a", abandon: "#6b7385", war: "#d9654f", blockade: "#d9654f", conquest: "#d9654f", revolt: "#d9654f", relief: "#6fbfa6", peace: "#6fbfa6", plague: "#c77fd0", blight: "#b7a56a", quake: "#b7a56a", boom: "#7fbf6a", strike: "#5fb3c9" };
 const MODES = [
@@ -183,9 +183,9 @@ function worldCard(f) {
     h = `<h2>${esc(w.name)}</h2><p class="sub">${planet}</p><p class="sub">Unsettled in year ${S.year}. What the planet could yield at most:</p><table>${rows.map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join("")}</table>`;
   } else {
     const v = k => val(f, a, k), pol = g.pols[f.pol[a]], fl = f.flag[a], col = POL[f.pol[a] % POL.length];
-    const pills = `<span class="pill" style="color:${col}">${esc(pol.name)}</span>` + (f.mother[a] >= 0 ? `<span class="pill" style="color:var(--dim)">daughter of ${esc(g.worlds[f.mother[a]].name)}</span>` : `<span class="pill" style="color:var(--dim)">home world</span>`)
+    const pills = `<span class="pill" style="color:${col}">${esc(pol.name)}</span>` + (f.mother[a] >= 0 ? `<span class="pill" style="color:var(--dim)">daughter of ${esc(g.worlds[f.mother[a]].name)}</span>` : (f.pols[f.pol[a]].cap === a ? `<span class="pill" style="color:var(--brass)">capital</span>` : ""))
       + (fl & 1 ? `<span class="pill" style="color:var(--bad)">blockaded</span>` : "") + (fl & 2 ? `<span class="pill" style="color:#c77fd0">plague</span>` : "") + (fl & 4 ? `<span class="pill" style="color:#b7a56a">failed harvest</span>` : "") + (fl & 8 ? `<span class="pill" style="color:var(--good)">large families</span>` : "") + (fl & 16 ? `<span class="pill" style="color:var(--brass)">fitting out a colony</span>` : "");
-    const kv = [["People", fmt(v("pop"))], ["Needs met", pct(v("need"))], ["Comforts met", pct(v("comf"))], ["Wage a fortnight", fmt(v("wage"))], ["Idle hands", pct(v("idle"))], ["Port class", portClass(v("tons")) + " · " + fmt(v("tons")) + " t"], ["Merchant hulls", fmt(v("hull")) + " t"], ["Arrived this year", fmt(v("came"))], ["Left this year", fmt(v("went"))], ["Money on the world", fmt(v("money"))], ["State chest", fmt(v("taxes"))]];
+    const kv = [["People", fmt(v("pop"))], ["Needs met", pct(v("need"))], ["Comforts met", pct(v("comf"))], ["Wage a fortnight", fmt(v("wage"))], ["Unemployed", pct(v("idle"))], ["Port class", portClass(v("tons")) + " · " + fmt(v("tons")) + " t"], [f.pols[f.pol[a]].cap === a ? "Empire's merchant ships" : "Merchant ships based here", fmt(v("hull")) + " t"], ["Arrived this year", fmt(v("came"))], ["Left this year", fmt(v("went"))], ["Money on the world", fmt(v("money"))], ["World government's chest", fmt(v("taxes"))]];
     const lines = SECT.map((s, i) => [s.name, f.L[a * NS + i]]).filter(r => r[1] > 0).sort((p, q) => q[1] - p[1]).slice(0, 7), lmax = lines.length ? lines[0][1] : 1, hands = v("pop") * PART;
     const net = GOODS.map((gd, k) => [gd.name, f.x[a * G + k]]), out = net.filter(r => r[1] > 1).sort((p, q) => q[1] - p[1]).slice(0, 4), inn = net.filter(r => r[1] < -1).sort((p, q) => p[1] - q[1]).slice(0, 4);
     const prices = GOODS.map((gd, k) => [gd.name, f.p[a * G + k]]).filter(r => r[1] > 0);
@@ -193,7 +193,7 @@ function worldCard(f) {
       <div class="kv">${kv.map(r => `<div><b>${r[1]}</b><span>${r[0]}</span></div>`).join("")}</div>
       <canvas id="spark" aria-label="People on this world over the years"></canvas>
       <div class="cols"><div><h3>What its hands do</h3><div class="bars">${lines.map(r => `<div class="bar"><span>${esc(r[0])}</span><u style="width:${Math.max(1, 100 * r[1] / lmax)}%"></u><em>${fmt(r[1])}</em></div>`).join("") || '<p class="sub">Nobody works for a wage.</p>'}</div>
-      <p class="sub">${pct(clamp(1 - lines.reduce((s, r) => s + r[1], 0) / Math.max(1, hands), 0, 1))} of its hands hold no wage: on plots where there is free land, otherwise idle.</p></div>
+      <p class="sub">${pct(clamp(1 - lines.reduce((s, r) => s + r[1], 0) / Math.max(1, hands), 0, 1))} of its hands hold no wage: peasants where there is free land, otherwise unemployed.</p></div>
       <div><h3>Ships out, net</h3><div class="bars">${out.map(r => `<div class="bar"><span>${esc(r[0])}</span><u style="width:${Math.max(1, 100 * r[1] / out[0][1])}%;background:var(--good)"></u><em>${fmt(r[1])} t</em></div>`).join("") || '<p class="sub">Nothing.</p>'}</div>
       <h3 style="margin-top:12px">Ships in, net</h3><div class="bars">${inn.map(r => `<div class="bar"><span>${esc(r[0])}</span><u style="width:${Math.max(1, 100 * r[1] / inn[0][1])}%;background:var(--bad)"></u><em>${fmt(-r[1])} t</em></div>`).join("") || '<p class="sub">Nothing.</p>'}</div></div></div>
       <h3 style="margin-top:14px">Market prices, a ton</h3><div class="scroll"><table><tr>${[0, 1].map(() => "<th>Good</th><th class='n'>Price</th>").join("")}</tr>${prices.reduce((rows, r, i) => { if (i % 2 === 0) rows.push([]); rows[rows.length - 1].push(r); return rows; }, []).map(row => `<tr>${row.map(r => `<td>${esc(r[0])}</td><td class="n">${fmt(r[1])}</td>`).join("")}</tr>`).join("")}</table></div>`;
@@ -208,7 +208,7 @@ function worldCard(f) {
   }
 }
 function polTable(f) {
-  $("pols").innerHTML = `<tr><th>Flag</th><th class="n">Worlds</th><th class="n">People</th><th class="n">War fleet</th><th>At war with</th></tr>` + g.pols.map((p, i) => { const q = f.pols[i]; if (!q) return ""; return `<tr><td><span style="color:${POL[i % POL.length]}">●</span> ${esc(p.name)}</td><td class="n">${q.alive ? q.worlds : "–"}</td><td class="n">${q.alive ? fmt(q.pop) : "fallen"}</td><td class="n">${q.alive ? fmt(q.navy) + " t" : "–"}</td><td>${q.war >= 0 ? esc(g.pols[q.war].name) : "at peace"}</td></tr>`; }).join("");
+  $("pols").innerHTML = `<tr><th>Empire</th><th>Capital</th><th class="n">Worlds</th><th class="n">People</th><th class="n">Merchant ships</th><th class="n">War fleet</th><th class="n">Chest</th><th class="n">Toll</th><th>At war with</th></tr>` + g.pols.map((p, i) => { const q = f.pols[i]; if (!q) return ""; return `<tr><td><span style="color:${POL[i % POL.length]}">●</span> ${esc(p.name)}</td><td>${q.alive && q.cap >= 0 ? esc(g.worlds[q.cap].name) : "–"}</td><td class="n">${q.alive ? q.worlds : "–"}</td><td class="n">${q.alive ? fmt(q.pop) : "fallen"}</td><td class="n">${q.alive ? fmt(q.fleet) + " t" : "–"}</td><td class="n">${q.alive ? fmt(q.navy) + " t" : "–"}</td><td class="n">${q.alive ? fmt(q.cash) : "–"}</td><td class="n">${q.alive ? pct(q.toll) : "–"}</td><td>${q.war >= 0 ? esc(g.pols[q.war].name) : "at peace"}</td></tr>`; }).join("");
 }
 let logKey = "";
 function chronicle() {

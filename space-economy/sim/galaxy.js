@@ -15,7 +15,7 @@ export const SCENARIOS = [
     cores: [{ at: [0.5, 0.5], crowd: 1.5, hull: 5e6 }] },
   { id: "crowns", name: "Three crowns", blurb: "Three rival home worlds, each with its own flag and fleet, and empty stars between them.",
     cores: [{ at: [0.22, 0.25], crowd: 1.3, hull: 4e6 }, { at: [0.78, 0.35], crowd: 1.2, hull: 4e6 }, { at: [0.45, 0.82], crowd: 1.4, hull: 4e6 }] },
-  { id: "twins", name: "Twin worlds", blurb: "Two modest garden worlds a short jump apart under one flag, neither crowded yet. A slow frontier.",
+  { id: "twins", name: "Twin worlds", blurb: "Two modest garden worlds a short jump apart under one flag for as long as the flag can hold them, neither crowded yet. A slow frontier.",
     cores: [{ at: [0.42, 0.5], crowd: 0.5, hull: 2e6 }, { at: [0.58, 0.5], crowd: 0.4, hull: 2e6, same: 0, size: 6 }] },
   { id: "rim", name: "Rim and hub", blurb: "A rich hub in one corner and a poorer rival across the quadrant, with everything worth having in between.",
     cores: [{ at: [0.15, 0.15], crowd: 1.5, hull: 6e6 }, { at: [0.85, 0.85], crowd: 0.8, hull: 2e6, size: 7 }] },
@@ -41,8 +41,12 @@ function makeCore(g, c, taken) {
   // yards, fuel plants and port hands sized for the fleet the scenario gives it, working two-parsec runs
   const extra = new Float64Array(G); extra[gi.HUL] = c.hull * DT / SHIP_LIFE; extra[gi.FUL] = c.hull * FUEL_PER_JUMP * 2; extra[gi.PRT] = c.hull * PAYLOAD[2];
   seedEconomy(w, pop, MONEY_PER_HEAD, extra);
-  // a merchant house with a first fleet, its purse taken from the owners who back it
-  const purse = 0.02 * w.own.hh.m; w.own.hh.m -= purse; w.mer.cash = purse; w.mer.H = c.hull; w.mer.bv = c.hull * w.pe[gi.HUL];
+  // the empire's merchant marine starts with a first fleet, its purse taken from the owners of the home world
+  const purse = 0.02 * w.own.hh.m, mer = g.pols[w.pol].mer; w.own.hh.m -= purse; mer.cash += purse; mer.H += c.hull; mer.bv += c.hull * w.pe[gi.HUL];
+  // and the empire's chest starts with part of what the home world's government had
+  if (c.toll !== undefined) g.pols[w.pol].toll = c.toll;
+  g.pols[w.pol].navy += (c.navy === undefined ? 0.25 : c.navy) * c.hull;   // and with warships a quarter the tonnage of its merchant fleet
+  const seed = (c.chest === undefined ? 0.5 : c.chest) * w.st.cash; w.st.cash -= seed; g.pols[w.pol].chest.cash += seed;
   w.f[si.CREW].wage = w.wbar;
 }
 
@@ -84,18 +88,18 @@ export const FRAME_FIELDS = ["pop", "qol", "wage", "idle", "tons", "money", "cam
 export function snapshot(g) {
   const W = g.worlds, n = W.length, NF = FRAME_FIELDS.length;
   const f = { t: g.t, v: new Float32Array(n * NF), pol: new Int8Array(n).fill(-1), mother: new Int16Array(n).fill(-1), flag: new Uint8Array(n), p: new Float32Array(n * G), L: new Float32Array(n * NS),
-    x: new Float32Array(n * G), routes: [], pols: g.pols.map(p => ({ navy: p.navy, war: p.war ? p.war.foe : -1, alive: p.alive, worlds: 0, pop: 0, cash: W[p.cap].st ? W[p.cap].st.cash : 0 })), ev: g.events.length, money: 0, pop: 0, n: g.open.length };
+    x: new Float32Array(n * G), routes: [], pols: g.pols.map(p => ({ navy: p.navy, fleet: p.mer.H, toll: p.toll, cap: p.cap, war: p.war ? p.war.foe : -1, alive: p.alive, worlds: 0, pop: 0, cash: p.chest.cash })), ev: g.events.length, money: 0, pop: 0, n: g.open.length };
   for (const a of g.open) {
-    const w = W[a], o = a * NF; let m = moneyOf(w) + w.mer.cash + w.mer.fund, nn = 0, cc = 0, N = 0;
+    const w = W[a], o = a * NF, emp = g.pols[w.pol], cap = emp.cap === a; let m = moneyOf(w) + (cap ? emp.mer.cash + emp.mer.fund + emp.chest.cash : 0), nn = 0, cc = 0, N = 0;
     for (let s = 0; s < NS; s++) { const fm = w.f[s]; f.L[a * NS + s] = fm.L; if (fm.L > 0) { nn += fm.hh.n * fm.L; cc += fm.hh.c * fm.L; N += fm.L; } }
     const pn = w.pool.N * PART; nn += w.pool.hh.n * pn; cc += w.pool.hh.c * pn; N += pn;
     let tons = 0; for (let k = 0; k < G; k++) { f.p[a * G + k] = w.seen[k] > 0.3 ? w.pe[k] : 0; f.x[a * G + k] = (w.expY ? w.expY[k] - w.impY[k] : 0); tons += w.expY ? w.expY[k] + w.impY[k] : 0; }
-    f.v.set([w.pop, w.qol, w.wbar, w.u || 0, tons, m, w.cameY || 0, w.wentY || 0, w.mer.H, N > 0 ? nn / N : 1, N > 0 ? cc / N : 1, w.st.cash, w.plotShare], o);
+    f.v.set([w.pop, w.qol, w.wbar, w.u || 0, tons, m, w.cameY || 0, w.wentY || 0, cap ? emp.mer.H : 0, N > 0 ? nn / N : 1, N > 0 ? cc / N : 1, w.st.cash, w.plotShare], o);
     f.pol[a] = w.pol; f.mother[a] = w.mother; f.flag[a] = (w.block >= 0 ? 1 : 0) | (w.sick > 0 ? 2 : 0) | (w.shock.FARM || w.shock.HYD ? 4 : 0) | (w.fert > 1 ? 8 : 0) | (w.col ? 16 : 0);
     if (w.expY) { w.expY.fill(0); w.impY.fill(0); } w.cameY = 0; w.wentY = 0;
     f.money += m; f.pop += w.pop; const fp = f.pols[w.pol]; fp.worlds++; fp.pop += w.pop;
-    for (const leg of w.mer.legs) if (leg.vol > 1 || leg.pax > 0.5) f.routes.push([a, leg.b, leg.vol * TPY, leg.pax * TPY]);
   }
+  for (const p of g.pols) for (const leg of p.mer.legs) if (leg.vol > 1 || leg.pax > 0.5) f.routes.push([leg.a, leg.b, leg.vol * TPY, leg.pax * TPY]);
   g.hist.push(f); return f;
 }
 // yearly sums the record wants; called every fortnight
