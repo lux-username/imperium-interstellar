@@ -88,7 +88,7 @@ export const FRAME_FIELDS = ["pop", "qol", "wage", "idle", "tons", "money", "cam
 export function snapshot(g) {
   const W = g.worlds, n = W.length, NF = FRAME_FIELDS.length;
   const f = { t: g.t, v: new Float32Array(n * NF), pol: new Int8Array(n).fill(-1), mother: new Int16Array(n).fill(-1), flag: new Uint8Array(n), p: new Float32Array(n * G), L: new Float32Array(n * NS),
-    x: new Float32Array(n * G), routes: [], pols: g.pols.map(p => ({ navy: p.ships.length, corv: p.corv.length, manned: Math.min(p.manned, p.ships.length), slip: p.slip / WARSHIP, fleet: p.mer.H, idleShips: p.mer.idle || 0, toll: p.toll, cap: p.cap, war: p.war ? p.war.foe : -1, alive: p.alive, worlds: 0, pop: 0, cash: p.chest.cash })), ev: g.events.length, money: 0, pop: 0, n: g.open.length };
+    x: new Float32Array(n * G), routes: [], pols: g.pols.map(p => ({ navy: p.ships.length, corv: p.corv.length, manned: Math.min(p.manned, p.ships.length), slip: p.slip / WARSHIP, fleet: p.mer.H, idleShips: p.mer.idle || 0, mood: p.mood || 0, toll: p.toll, cap: p.cap, war: p.war ? p.war.foe : -1, alive: p.alive, worlds: 0, pop: 0, cash: p.chest.cash })), ev: g.events.length, money: 0, pop: 0, n: g.open.length };
   for (const a of g.open) {
     const w = W[a], o = a * NF, emp = g.pols[w.pol], cap = emp.cap === a; let m = moneyOf(w) + (cap ? emp.mer.cash + emp.mer.fund + emp.chest.cash : 0), nn = 0, cc = 0, N = 0;
     for (let s = 0; s < NS; s++) { const fm = w.f[s]; f.L[a * NS + s] = fm.L; if (fm.L > 0) { nn += fm.hh.n * fm.L; cc += fm.hh.c * fm.L; N += fm.L; } }

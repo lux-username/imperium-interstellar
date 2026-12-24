@@ -4,7 +4,7 @@
 // Its chest is its own, filled by tolls and by what its merchant marine and its ports clear, and by nothing else: it lays no tax on the ground.
 // Whatever it wants it buys at market like anyone else, or pays someone to do. What it has no use for it hands to the court of its capital.
 import { G, NS, SECT, gi, si, TPY, DT, RHO, DEPREC, SHIFT, SCALE_EXP, PART, OWN_SHARE, STATE_SPEND, WORK_CAP, BUILD, NEED, COMFORT, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, LIGHTER, BERTH,
-  COLONY_MIN, COLONY_MAX, COLONY_HOLD, SUBSIDY_YEARS, SUBSIDY_HULL, DUTY, DEFENCE, DEFENCE_WAR, DEFENCE_PEACE, WARSHIP, WARSHIP_CREW, WARSHIP_ARMS, CORVETTE, LINE, STATION, SHIP_NAMES, SHIP, WAR_CHANCE, BATTLE_LOSS, SIEGE_RATE, TRUCE_YEARS, REVOLT, AUTARKY, EVENT_RATE } from "./data.js";
+  COLONY_MIN, COLONY_MAX, COLONY_HOLD, SUBSIDY_YEARS, SUBSIDY_HULL, DUTY, DEFENCE, DEFENCE_WAR, DEFENCE_PEACE, WARSHIP, WARSHIP_CREW, WARSHIP_ARMS, CORVETTE, LINE, STATION, SHIP_NAMES, SHIP, HUNGER_YEARS, HUNGER_WAR, YARD_FIRST, BATTLE_LOSS, SIEGE_RATE, TRUCE_YEARS, REVOLT, AUTARKY, EVENT_RATE } from "./data.js";
 import { openWorld, popOf, offerFree, moneyOf } from "./econ.js";
 import { newHouse, linkWorlds, routeTo, purse, addShips, whole } from "./trade.js";
 
@@ -24,7 +24,7 @@ export function settle(g, w) {
   g.open.push(w.i);
 }
 export function newPolity(g, cap) {
-  const p = { i: g.pols.length, name: "", cap: cap.i, navy: 0, ships: [], corv: [], slip: 0, named: {}, manned: 0, mv: 0, arm: 0, war: null, truce: 0, alive: true, abid: 0, hbid: 0, ready: 1, wars: 0, mer: newHouse(), chest: { cash: 0 }, def: DEFENCE, toll: DUTY, fleetEx: 0 };
+  const p = { i: g.pols.length, name: "", cap: cap.i, navy: 0, ships: [], corv: [], slip: 0, named: {}, manned: 0, mv: 0, arm: 0, war: null, truce: 0, alive: true, abid: 0, hbid: 0, ready: 1, wars: 0, mood: 0, still: 0, lastCol: 0, prey: -1, work: [], fright: -1e9, eyed: -1e9, shy: {}, mer: newHouse(), chest: { cash: 0 }, def: DEFENCE, toll: DUTY, fleetEx: 0 };
   p.name = cap.name + " " + POL_NAMES[p.i % POL_NAMES.length]; g.pols.push(p); cap.pol = p.i; return p;
 }
 const say = (g, kind, w, text) => g.events.push({ t: g.t, kind, w, text });
@@ -33,7 +33,7 @@ const rivals = (g, p) => g.pols.some(q => q.alive && q !== p);
 // ---------- the empire's own works ----------
 // The shipyard builds to the empire's orders and makes no profit. The money ordered lies in its order book. The yard draws on it for wages, materials and slips,
 // takes on as many hands as the orders pay for, and offers more than the going wage when it cannot fill its places. A ship costs what it cost to build.
-function yardPlan(w) {
+function yardPlan(w, navyFirst) {
   const f = w.f[YARD], sec = SECT[YARD], bk = w.book, tot = bk.m + bk.n, pl = w.pl;
   const wref = f.L > 0 ? f.wage : w.wbar, unit = wref + f.y * f.cin, kitP = sec.kit[0] * pl[MAC] + sec.kit[1] * pl[HVY];
   // the hands the orders would keep busy, laid out over half a year, and what of the order book the yard takes this fortnight to pay them
@@ -42,7 +42,9 @@ function yardPlan(w) {
   // where the orders want more slips than there are, part of the order money builds them: by a fifth a year of what is there or of what is wanted
   if (Lwant > f.K && tot > take) grow = Math.min(tot - take, 0.5 * 2 * DT * tot, BUILD * DT * kitP * Math.max(f.K, Math.min(Lwant, 1e3 + 5 * f.K)));
   const out = take + grow;
-  if (out > 0) { const sm = bk.m / tot; bk.m -= out * sm; bk.n -= out * (1 - sm); f.cash += take; f.inv += grow; w.ydm += out * sm; w.ydn += out * (1 - sm); }
+  // Whose ships are built first is the empire's choice: warships when it feels threatened, is at war or means to take a neighbour's ports; merchant ships while it is growing at home.
+  // The favoured side has three quarters of the yard's work while both have orders in.
+  if (out > 0) { const first = navyFirst ? bk.n : bk.m, other = tot - first, of = Math.min(first, Math.max(YARD_FIRST * out, out - other)), sm = (navyFirst ? out - of : of) / out; bk.m -= out * sm; bk.n -= out * (1 - sm); f.cash += take; f.inv += grow; w.ydm += out * sm; w.ydn += out * (1 - sm); }
   f.Ld = unit > 0 ? Math.min(f.cash / (WORK_CAP * unit), cap) : 0;
   f.avp = f.Ld > 0 ? Math.max(0, f.cash / (WORK_CAP * Math.max(f.L, 0.25 * f.Ld, 1)) - f.y * f.cin) : 0;
   // what a ton of ship costs to build here: materials, pay, and the wear and keep of the slips
@@ -101,7 +103,7 @@ export function statePlan(g) {
     const w = W[a], p = g.pols[w.pol], st = p.chest;
     w.f[CREW].acct = p.mer; if (a !== p.cap) w.f[CREW].Ld = 0;
     if (w.due > 0) { st.cash += w.due; w.due = 0; }   // what a port clears goes to the empire
-    yardPlan(w); portPlan(w, st);
+    yardPlan(w, !!p.war || p.mood > 0); portPlan(w, st);
     if (w.col && !w.col.sail) p.cols++;
   }
   for (const p of g.pols) {
@@ -240,7 +242,7 @@ function pickTarget(g, w) {
 }
 function plantColony(g, mw, cw, n, kit, scale) {
   const emp = g.pols[mw.pol], chest = emp.chest, p0 = popOf(mw), perHead = (mw.pool.hh.m + mw.own.hh.m + mw.f.reduce((s, f) => s + f.hh.m, 0)) / p0;
-  cw.mother = mw.i; cw.pol = mw.pol; cw.claimed = false; settle(g, cw);
+  cw.mother = mw.i; cw.pol = mw.pol; cw.claimed = false; settle(g, cw); emp.lastCol = g.t;
   cw.pe.set(mw.pe); cw.pl.set(mw.pl); cw.p.set(mw.p); cw.wbar = mw.wbar;
   const workers = n * PART;
   for (const [id, sh] of kit.lines) { const f = cw.f[si[id]], s = SECT[si[id]]; f.K = sh * workers; f.bv = f.K * (s.kit[0] * mw.pe[MAC] + s.kit[1] * mw.pe[HVY]); f.wage = mw.wbar; f.rr = RHO; }
@@ -332,21 +334,18 @@ function border(g, p, q) {   // q's world nearest to any of p's, by preference n
   return { w: best, d: bd };
 }
 // how many of q's worlds lie within two jumps of one of p's: each is a quarrel waiting to happen
-function contacts(g, p, q) {
-  const W = g.worlds, n = W.length, D = g.map.D; let c = 0;
-  for (const b of g.open) if (W[b].pol === q.i) { for (const a of g.open) if (W[a].pol === p.i && D[a * n + b] <= 2 * REACH) { c++; break; } }
-  return c;
-}
 function endWar(g, p, q, text) {
   const W = g.worlds; for (const a of g.open) if (W[a].block === p.i || W[a].block === q.i) W[a].block = -1;
   const war = p.war && p.war.lead ? p.war : q.war, lead = war === p.war ? p : q, other = lead === p ? q : p, parts = [];
   if (war && war.lostN && (war.lostN.length || war.lostV)) parts.push(`the ${lead.name} lost ${lossText(war.lostN, war.lostV)}`); if (war && war.sunkN && (war.sunkN.length || war.sunkV)) parts.push(`the ${other.name} lost ${lossText(war.sunkN, war.sunkV)}`);
+  // an attacker that took nothing has learned something: it leaves that neighbour alone for a good while after the truce
+  if (war && war.lead && !war.took) lead.shy[other.i] = g.t + 3 * TRUCE_YEARS * TPY;
   p.war = q.war = null; p.truce = q.truce = g.t + TRUCE_YEARS * TPY; say(g, "peace", p.cap, text + (parts.length ? ". In the fighting " + parts.join(" and ") : ""));
 }
 // A port is taken one at a time. The world keeps its own government and changes whose ships call. If it was the loser's capital, the loser's court and fleet
 // move to the largest world it has left; an empire ends only when it has no world left.
 function takeWorld(g, p, q, w) {
-  const W = g.worlds; w.block = -1; w.pol = p.i; w.mother = p.cap; if (w.col) { W[w.col.target].claimed = false; w.col = null; }
+  const W = g.worlds; w.block = -1; w.pol = p.i; w.mother = p.cap; if (p.war && p.war.lead) p.war.took = (p.war.took || 0) + 1; if (w.col) { W[w.col.target].claimed = false; w.col = null; }
   for (const f of w.f) { f.K *= 0.9; f.bv *= 0.9; } w.sick = Math.max(w.sick || 0, 0.02 * DT); w.fx.push({ until: g.t + TPY, kind: "sack" });
   if (w.i === q.cap) {
     w.navyCrew = 0; let nc = -1; for (const a of g.open) if (W[a].pol === q.i && (nc < 0 || W[a].pop > W[nc].pop)) nc = a;
@@ -387,18 +386,15 @@ function wars(g) {
     }
   }
   if (g.t % TPY !== 0) return;
+  // An empire goes to war because it is hungry: its trade has stopped growing, there is no world left worth planting, and a neighbour's ports are within reach.
+  // It has picked its neighbour, and moves when it has the fleet to blockade: half again the defender's strength, and corvettes to close a port.
   for (const p of P) {
-    if (!p.alive || p.war || g.t < p.truce || stations(p) <= 0) continue;
-    for (const q of P) {
-      if (q === p || !q.alive || q.war || g.t < q.truce) continue;
-      const b = border(g, p, q); if (!b.w || b.d > 2 * REACH) continue;
-      // an empire goes to war for a neighbour's ports when it expects to take them: a blockade needs half again the defender's strength
-      const ratio = Math.min(4, strength(p) / (strength(q) + STATION / LINE)); if (ratio <= 1.5) continue;
-      if (g.rng() < WAR_CHANCE * ratio * contacts(g, p, q)) {
-        p.war = { foe: q.i, lead: true, target: b.w.i, since: g.t, siege: 0, lost: 0, sunk: 0 }; q.war = { foe: p.i, lead: false, since: g.t }; p.wars++; q.wars++;
-        say(g, "war", b.w.i, `The ${p.name} goes to war with the ${q.name} over ${b.w.name}`); break;
-      }
-    }
+    if (!p.alive || p.war || p.mood !== 2 || g.t < p.truce || stations(p) <= 0) continue;
+    const q = P[p.prey]; if (!q || !q.alive || q.war || g.t < q.truce) continue;
+    const b = border(g, p, q); if (!b.w || b.d > 2 * REACH) continue;
+    if (strength(p) / (strength(q) + STATION / LINE) <= 1.5 || g.rng() >= HUNGER_WAR) continue;
+    p.war = { foe: q.i, lead: true, target: b.w.i, since: g.t, siege: 0, lost: 0, sunk: 0 }; q.war = { foe: p.i, lead: false, since: g.t }; p.wars++; q.wars++;
+    say(g, "war", b.w.i, `The ${p.name} goes to war with the ${q.name} over ${b.w.name}`);
   }
   // A world declares itself free only when it can expect to get away with it: when the merchant ships lying in its ports, armed, would be more than the
   // empire's navy can master (half the navy, while it is away at a war), or the world buys so little from the stars that a blockade would cost it nothing.
@@ -488,16 +484,33 @@ export function affairs(g) {
     // the promised ship on each colony run: the chest pays the marine what the ship costs to keep there
     for (const leg of m.legs) if (leg.sub > 0 && g.t < leg.subUntil) { const pay = Math.min(0.2 * st.cash, leg.sub * shipCost(g, p, leg.d, W[leg.a])); st.cash -= pay; m.cash += pay; m.subs = (m.subs || 0) + pay; }
     if (g.t % TPY === 0) {
-      // Once a year the empire looks at what it needs. Against neighbours within reach it wants a battle fleet a fifth stronger than the strongest of them, and
-      // one capital ship at the least: no court trusts to parity. For its stations it wants its corvettes, and the crews to keep them at sea.
-      // Short of any of these it puts more of its spending into the navy; with twice the battle fleet it needs, and nothing else wanting, less.
-      let top = 0, nb = false; for (const q of g.pols) if (q !== p && q.alive && q.nw > 0 && border(g, p, q).d <= 2 * REACH) { nb = true; top = Math.max(top, strength(q)); }
-      const need = nb ? Math.max(1, 1.2 * top) : 0;
+      // Once a year the empire reads its situation, and is in one of three moods.
+      // Threatened: at war, or a neighbour within reach has the fleet to blockade it. A blockade takes half again the defender's strength, so an empire feels safe with
+      // four fifths of its strongest neighbour's battle fleet, and one capital ship at the least. Short of that it arms.
+      // Growing: not threatened, and there is still profit to be had at home: its merchant ships are nearly all at work and earning more than money costs, or it is
+      // planting colonies. It keeps the navy it needs and no more, and its yards build merchant ships.
+      // Hungry: not threatened, and for some years nothing left to grow into. It looks at the neighbour that offers most worlds for the fleet it would take to beat, and builds the fleet to take its ports.
+      let top = 0, nb = false, prey = -1, weak = Infinity, prize = 0;
+      for (const q of g.pols) if (q !== p && q.alive && q.nw > 0 && border(g, p, q).d <= 2 * REACH) { const sq = strength(q); nb = true; top = Math.max(top, sq); const pz = q.nw / (sq + 1); if (pz > prize && !(g.t < (p.shy[q.i] || 0))) { prize = pz; weak = sq; prey = q.i; } }   // the prey is the neighbour with most worlds for the fleet it would take to beat
+      const need = nb ? Math.max(1, 0.8 * top) : 0;
       // it counts the ships it has on the slips and paid for as well as those in commission, so as not to order the same fleet twice
       const cw = W[p.cap], coming = (p.slip + (cw.hcost > 0 ? cw.book.n / cw.hcost : 0)) / WARSHIP, wantV = corvWant(g, p), shortV = Math.max(0, wantV - p.corv.length) / CORVETTE;
       const laidUp = p.mv < Math.min(p.corv.length, wantV) || (p.manned < p.ships.length && p.manned < need);
-      if (strength(p) + coming - shortV < need || coming < shortV || laidUp) p.def = Math.min(DEFENCE_PEACE, Math.max(p.def, DEFENCE / 10) * 1.2);
-      else if (strength(p) > 2 * need && p.hbid > 0.3 * p.bd /* and only while the crews stay paid */) { p.def /= 1.2; if (p.def < DEFENCE / 100) p.def = 0; }
+      const have = strength(p) + coming - shortV, threatened = !!p.war || (nb && have < need);
+      // (growth is read off what has happened: more of its merchant ships at work than five years ago by a twentieth or more, or a colony planted or fitting out)
+      p.work.push(m.util * m.ships); if (p.work.length > HUNGER_YEARS + 1) p.work.shift();
+      const growing = p.work.length <= HUNGER_YEARS || p.work[p.work.length - 1] > 1.05 * p.work[0] || p.cols > 0 || (p.lastCol > 0 && g.t - p.lastCol < HUNGER_YEARS * TPY);
+      p.still = growing ? 0 : p.still + 1;
+      const mood = threatened ? 1 : prey >= 0 && p.still >= 1 ? 2 : 0; p.prey = prey;
+      if (mood !== p.mood && g.t > 0) {
+        if (mood === 2) { if (g.t - p.eyed > 20 * TPY || p.eyedAt !== prey) { p.eyed = g.t; p.eyedAt = prey; say(g, "mood", p.cap, `The ${p.name}, its trade no longer growing, turns its eyes to the ports of the ${g.pols[prey].name}`); } }
+        else if (mood === 1 && !p.war && g.t - p.fright > 20 * TPY && (p.fright = g.t)) say(g, "mood", p.cap, `The ${p.name} takes fright at its neighbours' fleets and arms`);
+      }
+      p.mood = mood;
+      // the fleet it wants: what makes it safe, or in a hungry mood what would close the weaker neighbour's ports with a little to spare
+      const want = mood === 2 ? Math.max(need, 1.6 * (weak + STATION / LINE)) : need;
+      if (have < want || coming < shortV || laidUp) p.def = Math.min(DEFENCE_PEACE, Math.max(p.def, DEFENCE / 10) * 1.2);
+      else if (strength(p) > 1.25 * want && p.hbid > 0.3 * p.bd /* and only while the crews stay paid */) { p.def /= 1.2; if (p.def < DEFENCE / 100) p.def = 0; }
     }
   }
   wars(g);

@@ -134,7 +134,9 @@ export const SHIP_NAMES = ["Resolute", "Vigilant", "Dauntless", "Implacable", "S
   "Tireless", "Ardent", "Bulwark", "Corona", "Daybreak", "Equinox", "Fearless", "Guardian", "Horizon", "Intrepid", "Justice", "Kestrel", "Leviathan", "Monarch", "Nightfall", "Oathkeeper", "Paragon",
   "Reckoning", "Sentinel", "Thunder", "Unity", "Valiant", "Warden", "Zenith", "Aurora", "Bastion", "Concordance", "Diligent", "Endurance", "Firebrand", "Gallant", "Herald", "Ironside", "Jubilant",
   "Longwatch", "Majestic", "Northwind", "Obdurate", "Perseverance", "Redoubt", "Solstice", "Triumph", "Undaunted", "Vanguard", "Wayfarer", "Zealous"];
-export const WAR_CHANCE = 0.004;   // a year, between states of equal strength, for each world of the one that lies within two jumps of the other
+export const HUNGER_YEARS = 5;     // years with nothing left to grow into at home before an empire looks to its neighbours' ports (invented)
+export const HUNGER_WAR = 0.5;     // chance a year that a hungry empire with the fleet for it goes to war (invented: courts take time to decide)
+export const YARD_FIRST = 0.75;    // share of a yard's work that goes to whoever the empire's mood favours, navy or merchant marine, while both have orders in (invented)
 export const BATTLE_LOSS = 0.04;   // share of the enemy's fighting strength each side sinks per fortnight of battle
 export const SIEGE_RATE = 2;         // a blockaded world that has lost half its living standard yields within about a year (invented)
 
