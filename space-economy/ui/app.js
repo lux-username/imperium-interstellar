@@ -1,7 +1,7 @@
 // The page: runs a history a few fortnights per frame, keeps the yearly record, and draws whichever year is asked for.
 // It reads only the record (g.hist frames, g.events) and the map; it never reaches into the running economy.
 import { newGalaxy, step, SCENARIOS, FRAME_FIELDS, portClass, FEED } from "../sim/galaxy.js";
-import { GOODS, SECT, TPY, PART } from "../sim/data.js";
+import { GOODS, SECT, TPY, PART, SHIP } from "../sim/data.js";
 
 const $ = id => document.getElementById(id), NF = FRAME_FIELDS.length, G = GOODS.length, NS = SECT.length;
 const FI = Object.fromEntries(FRAME_FIELDS.map((k, i) => [k, i]));
@@ -185,7 +185,7 @@ function worldCard(f) {
     const v = k => val(f, a, k), pol = g.pols[f.pol[a]], fl = f.flag[a], col = POL[f.pol[a] % POL.length];
     const pills = `<span class="pill" style="color:${col}">${esc(pol.name)}</span>` + (f.mother[a] >= 0 ? `<span class="pill" style="color:var(--dim)">daughter of ${esc(g.worlds[f.mother[a]].name)}</span>` : (f.pols[f.pol[a]].cap === a ? `<span class="pill" style="color:var(--brass)">capital</span>` : ""))
       + (fl & 1 ? `<span class="pill" style="color:var(--bad)">blockaded</span>` : "") + (fl & 2 ? `<span class="pill" style="color:#c77fd0">plague</span>` : "") + (fl & 4 ? `<span class="pill" style="color:#b7a56a">failed harvest</span>` : "") + (fl & 8 ? `<span class="pill" style="color:var(--good)">large families</span>` : "") + (fl & 16 ? `<span class="pill" style="color:var(--brass)">fitting out a colony</span>` : "");
-    const kv = [["People", fmt(v("pop"))], ["Needs met", pct(v("need"))], ["Comforts met", pct(v("comf"))], ["Wage a fortnight", fmt(v("wage"))], ["Unemployed", pct(v("idle"))], ["Port class", portClass(v("tons")) + " · " + fmt(v("tons")) + " t"], [f.pols[f.pol[a]].cap === a ? "Empire's merchant ships" : "Merchant ships based here", fmt(v("hull")) + " t"], ["Arrived this year", fmt(v("came"))], ["Left this year", fmt(v("went"))], ["Money on the world", fmt(v("money"))], ["World government's chest", fmt(v("taxes"))]];
+    const kv = [["People", fmt(v("pop"))], ["Needs met", pct(v("need"))], ["Comforts met", pct(v("comf"))], ["Wage a fortnight", fmt(v("wage"))], ["Unemployed", pct(v("idle"))], ["Port class", portClass(v("tons")) + " · " + fmt(v("tons")) + " t"], [f.pols[f.pol[a]].cap === a ? "Empire's merchant ships" : "Merchant ships based here", fmt(Math.round(v("hull") / SHIP))], ["Arrived this year", fmt(v("came"))], ["Left this year", fmt(v("went"))], ["Money on the world", fmt(v("money"))], ["World government's chest", fmt(v("taxes"))]];
     const lines = SECT.map((s, i) => [s.name, f.L[a * NS + i]]).filter(r => r[1] > 0).sort((p, q) => q[1] - p[1]).slice(0, 7), lmax = lines.length ? lines[0][1] : 1, hands = v("pop") * PART;
     const net = GOODS.map((gd, k) => [gd.name, f.x[a * G + k]]), out = net.filter(r => r[1] > 1).sort((p, q) => q[1] - p[1]).slice(0, 4), inn = net.filter(r => r[1] < -1).sort((p, q) => p[1] - q[1]).slice(0, 4);
     const prices = GOODS.map((gd, k) => [gd.id === "HUL" || gd.id === "PRT" ? gd.name + " (the empire's cost)" : gd.name, f.p[a * G + k]]).filter(r => r[1] > 0);
@@ -208,7 +208,7 @@ function worldCard(f) {
   }
 }
 function polTable(f) {
-  $("pols").innerHTML = `<tr><th>Empire</th><th>Capital</th><th class="n">Worlds</th><th class="n">People</th><th class="n">Merchant ships</th><th class="n">Navy</th><th class="n">Chest</th><th class="n">Toll</th><th>At war with</th></tr>` + g.pols.map((p, i) => { const q = f.pols[i]; if (!q) return ""; return `<tr><td><span style="color:${POL[i % POL.length]}">●</span> ${esc(p.name)}</td><td>${q.alive && q.cap >= 0 ? esc(g.worlds[q.cap].name) : "–"}</td><td class="n">${q.alive ? q.worlds : "–"}</td><td class="n">${q.alive ? fmt(q.pop) : "fallen"}</td><td class="n">${q.alive ? fmt(q.fleet) + " t" : "–"}</td><td class="n">${q.alive ? q.navy + " capital" + (q.manned < q.navy ? " (" + (q.navy - q.manned) + " laid up)" : "") + ", " + q.corv + (q.corv === 1 ? " corvette" : " corvettes") : "–"}</td><td class="n">${q.alive ? fmt(q.cash) : "–"}</td><td class="n">${q.alive ? pct(q.toll) : "–"}</td><td>${q.war >= 0 ? esc(g.pols[q.war].name) : "at peace"}</td></tr>`; }).join("");
+  $("pols").innerHTML = `<tr><th>Empire</th><th>Capital</th><th class="n">Worlds</th><th class="n">People</th><th class="n">Merchant ships</th><th class="n">Navy</th><th class="n">Chest</th><th class="n">Toll</th><th>At war with</th></tr>` + g.pols.map((p, i) => { const q = f.pols[i]; if (!q) return ""; return `<tr><td><span style="color:${POL[i % POL.length]}">●</span> ${esc(p.name)}</td><td>${q.alive && q.cap >= 0 ? esc(g.worlds[q.cap].name) : "–"}</td><td class="n">${q.alive ? q.worlds : "–"}</td><td class="n">${q.alive ? fmt(q.pop) : "fallen"}</td><td class="n">${q.alive ? fmt(Math.floor(q.fleet / SHIP)) + (q.idleShips > 0 ? " (" + fmt(q.idleShips) + " idle)" : "") : "–"}</td><td class="n">${q.alive ? q.navy + " capital" + (q.manned < q.navy ? " (" + (q.navy - q.manned) + " laid up)" : "") + ", " + q.corv + (q.corv === 1 ? " corvette" : " corvettes") : "–"}</td><td class="n">${q.alive ? fmt(q.cash) : "–"}</td><td class="n">${q.alive ? pct(q.toll) : "–"}</td><td>${q.war >= 0 ? esc(g.pols[q.war].name) : "at peace"}</td></tr>`; }).join("");
 }
 let logKey = "";
 function chronicle() {

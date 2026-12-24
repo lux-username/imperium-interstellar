@@ -215,7 +215,7 @@ function sellSide(w, g, B, n, free) {
   let cum = free; w.fill[g] = 1;
   for (let k = 0; k < n;) {
     const c = PC[k]; let q = 0, j = k; while (j < n && PC[j] === c) q += PO[j++];
-    if (B <= c * cum) break;                                            // the cheaper sellers' goods already take all the money at a price below this seller's
+    if (B <= c * cum) { if (B / cum >= c) w.fill[g] = 0; break; }         // the cheaper sellers' goods already take all the money at a price no higher than this seller's, who sells nothing
     if (B < c * (cum + q)) { w.fill[g] = (B / c - cum) / q; return c; } // this seller's price holds, and only part of the goods at it are sold
     cum += q; k = j;
   }
@@ -248,8 +248,10 @@ function priceOf(w, g) {
       const pOut = M > 0 ? sellSide(w, g, M, n, free) : 0;
       if (pOut >= L) { if (pOut === L) w.bfill[g] = 0; break; }             // the price is already past them without their money
       // the price stands at their limit, and only part of their money is taken
-      let S = free; for (let q = 0; q < n && PC[q] <= L; q++) S += PO[q];
-      const frac = Math.max(0, Math.min(1, (L * S - M) / mL)); w.bfill[g] = frac; M += mL * frac; w.fill[g] = 1; w.paid[g] = M; return M > 0 ? L : 0;
+      let S = free, below = free, at = 0; for (let q = 0; q < n && PC[q] <= L; q++) { S += PO[q]; if (PC[q] < L) below += PO[q]; else at += PO[q]; }
+      const frac = Math.max(0, Math.min(1, (L * S - M) / mL)); w.bfill[g] = frac; M += mL * frac;
+      // sellers who asked exactly that price sell what the money still buys once the cheaper sellers are served
+      w.fill[g] = at > 0 ? Math.max(0, Math.min(1, (M / L - below) / at)) : 1; w.paid[g] = M; return M > 0 ? L : 0;
     }
   }
   if (M <= 0) return 0;

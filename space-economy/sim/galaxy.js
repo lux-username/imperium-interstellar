@@ -42,7 +42,7 @@ function makeCore(g, c, taken) {
   const extra = new Float64Array(G); extra[gi.HUL] = c.hull * DT / SHIP_LIFE; extra[gi.FUL] = c.hull * FUEL_PER_JUMP * 2; extra[gi.PRT] = c.hull * PAYLOAD[2];
   seedEconomy(w, pop, MONEY_PER_HEAD, extra);
   // the empire's merchant marine starts with a first fleet, its purse taken from the owners of the home world
-  const purse = 0.02 * w.own.hh.m, mer = g.pols[w.pol].mer; w.own.hh.m -= purse; mer.cash += purse; mer.H += c.hull; mer.bv += c.hull * w.pe[gi.HUL];
+  const purse = 0.02 * w.own.hh.m, mer = g.pols[w.pol].mer; w.own.hh.m -= purse; mer.cash += purse; mer.H += c.hull; mer.bv += c.hull * w.pe[gi.HUL];   // (a whole number of ships)
   // and the empire's chest starts with part of what the home world's government had
   if (c.toll !== undefined) g.pols[w.pol].toll = c.toll;
   commission(g, g.pols[w.pol], c.ships === undefined ? 1 : c.ships, c.corvettes === undefined ? 4 : c.corvettes);   // and with one capital ship and four corvettes in commission
@@ -88,7 +88,7 @@ export const FRAME_FIELDS = ["pop", "qol", "wage", "idle", "tons", "money", "cam
 export function snapshot(g) {
   const W = g.worlds, n = W.length, NF = FRAME_FIELDS.length;
   const f = { t: g.t, v: new Float32Array(n * NF), pol: new Int8Array(n).fill(-1), mother: new Int16Array(n).fill(-1), flag: new Uint8Array(n), p: new Float32Array(n * G), L: new Float32Array(n * NS),
-    x: new Float32Array(n * G), routes: [], pols: g.pols.map(p => ({ navy: p.ships.length, corv: p.corv.length, manned: Math.min(p.manned, p.ships.length), slip: p.slip / WARSHIP, fleet: p.mer.H, toll: p.toll, cap: p.cap, war: p.war ? p.war.foe : -1, alive: p.alive, worlds: 0, pop: 0, cash: p.chest.cash })), ev: g.events.length, money: 0, pop: 0, n: g.open.length };
+    x: new Float32Array(n * G), routes: [], pols: g.pols.map(p => ({ navy: p.ships.length, corv: p.corv.length, manned: Math.min(p.manned, p.ships.length), slip: p.slip / WARSHIP, fleet: p.mer.H, idleShips: p.mer.idle || 0, toll: p.toll, cap: p.cap, war: p.war ? p.war.foe : -1, alive: p.alive, worlds: 0, pop: 0, cash: p.chest.cash })), ev: g.events.length, money: 0, pop: 0, n: g.open.length };
   for (const a of g.open) {
     const w = W[a], o = a * NF, emp = g.pols[w.pol], cap = emp.cap === a; let m = moneyOf(w) + (cap ? emp.mer.cash + emp.mer.fund + emp.chest.cash : 0), nn = 0, cc = 0, N = 0;
     for (let s = 0; s < NS; s++) { const fm = w.f[s]; f.L[a * NS + s] = fm.L; if (fm.L > 0) { nn += fm.hh.n * fm.L; cc += fm.hh.c * fm.L; N += fm.L; } }
