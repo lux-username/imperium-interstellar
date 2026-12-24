@@ -1,11 +1,11 @@
 // The whole quadrant: scenario, one fortnight's step, and the yearly record the page plays back.
-import { G, NS, GOODS, SECT, gi, si, TPY, DT, PART, SHIP_LIFE, FUEL_PER_JUMP, PAYLOAD } from "./data.js";
+import { G, NS, GOODS, SECT, gi, si, TPY, DT, PART, SHIP_LIFE, FUEL_PER_JUMP, PAYLOAD, WARSHIP } from "./data.js";
 import { rng } from "./rng.js";
 import { makeMap, yields, climate } from "./map.js";
 import { LS_NEED } from "./data.js";
 import { plan, labour, bids, clear, produce, people, moneyOf, seedEconomy, popOf } from "./econ.js";
 import { tradeBids, tradeSettle, migrate, linkWorlds, fleetMoney } from "./trade.js";
-import { settle, newPolity, statePlan, stateBids, stateSettle, affairs, firstDaughter } from "./state.js";
+import { settle, newPolity, statePlan, stateBids, stateSettle, affairs, firstDaughter, commission } from "./state.js";
 
 const PORT = si.PORT;
 
@@ -45,7 +45,7 @@ function makeCore(g, c, taken) {
   const purse = 0.02 * w.own.hh.m, mer = g.pols[w.pol].mer; w.own.hh.m -= purse; mer.cash += purse; mer.H += c.hull; mer.bv += c.hull * w.pe[gi.HUL];
   // and the empire's chest starts with part of what the home world's government had
   if (c.toll !== undefined) g.pols[w.pol].toll = c.toll;
-  g.pols[w.pol].navy += (c.navy === undefined ? 0.25 : c.navy) * c.hull;   // and with warships a quarter the tonnage of its merchant fleet
+  commission(g, g.pols[w.pol], c.ships === undefined ? 1 : c.ships);   // and with one capital ship in commission
   const seed = (c.chest === undefined ? 0.5 : c.chest) * w.st.cash; w.st.cash -= seed; g.pols[w.pol].chest.cash += seed;
   w.f[si.CREW].wage = w.wbar;
 }
@@ -88,7 +88,7 @@ export const FRAME_FIELDS = ["pop", "qol", "wage", "idle", "tons", "money", "cam
 export function snapshot(g) {
   const W = g.worlds, n = W.length, NF = FRAME_FIELDS.length;
   const f = { t: g.t, v: new Float32Array(n * NF), pol: new Int8Array(n).fill(-1), mother: new Int16Array(n).fill(-1), flag: new Uint8Array(n), p: new Float32Array(n * G), L: new Float32Array(n * NS),
-    x: new Float32Array(n * G), routes: [], pols: g.pols.map(p => ({ navy: p.navy, fleet: p.mer.H, toll: p.toll, cap: p.cap, war: p.war ? p.war.foe : -1, alive: p.alive, worlds: 0, pop: 0, cash: p.chest.cash })), ev: g.events.length, money: 0, pop: 0, n: g.open.length };
+    x: new Float32Array(n * G), routes: [], pols: g.pols.map(p => ({ navy: p.ships.length, manned: Math.min(p.manned, p.ships.length), slip: p.slip / WARSHIP, fleet: p.mer.H, toll: p.toll, cap: p.cap, war: p.war ? p.war.foe : -1, alive: p.alive, worlds: 0, pop: 0, cash: p.chest.cash })), ev: g.events.length, money: 0, pop: 0, n: g.open.length };
   for (const a of g.open) {
     const w = W[a], o = a * NF, emp = g.pols[w.pol], cap = emp.cap === a; let m = moneyOf(w) + (cap ? emp.mer.cash + emp.mer.fund + emp.chest.cash : 0), nn = 0, cc = 0, N = 0;
     for (let s = 0; s < NS; s++) { const fm = w.f[s]; f.L[a * NS + s] = fm.L; if (fm.L > 0) { nn += fm.hh.n * fm.L; cc += fm.hh.c * fm.L; N += fm.L; } }

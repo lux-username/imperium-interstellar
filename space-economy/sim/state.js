@@ -3,30 +3,83 @@
 // An empire owns the stars: the ports, the merchant marine, the navy, the colony expeditions and the supply runs of every world under its flag.
 // Its chest is its own, filled by tolls and by what its merchant marine and its ports clear, and by nothing else: it lays no tax on the ground.
 // Whatever it wants it buys at market like anyone else, or pays someone to do. What it has no use for it hands to the court of its capital.
-import { G, NS, SECT, gi, si, TPY, DT, RHO, SCALE_EXP, PART, OWN_SHARE, STATE_SPEND, WORK_CAP, BUILD, NEED, COMFORT, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, LIGHTER, BERTH,
-  COLONY_MIN, COLONY_MAX, COLONY_HOLD, SUBSIDY_YEARS, SUBSIDY_HULL, DUTY, DEFENCE, DEFENCE_WAR, ARM_PER_TON, WAR_CHANCE, BATTLE_LOSS, SIEGE_RATE, TRUCE_YEARS, REVOLT, AUTARKY, EVENT_RATE } from "./data.js";
+import { G, NS, SECT, gi, si, TPY, DT, RHO, DEPREC, SHIFT, SCALE_EXP, PART, OWN_SHARE, STATE_SPEND, WORK_CAP, BUILD, NEED, COMFORT, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, LIGHTER, BERTH,
+  COLONY_MIN, COLONY_MAX, COLONY_HOLD, SUBSIDY_YEARS, SUBSIDY_HULL, DUTY, DEFENCE, DEFENCE_WAR, WARSHIP, WARSHIP_CREW, WARSHIP_ARMS, SHIP_NAMES, WAR_CHANCE, BATTLE_LOSS, SIEGE_RATE, TRUCE_YEARS, REVOLT, AUTARKY, EVENT_RATE } from "./data.js";
 import { openWorld, popOf, offerFree, moneyOf } from "./econ.js";
 import { newHouse, linkWorlds, routeTo, purse } from "./trade.js";
 
 const FOOD = gi.FOOD, LS = gi.LS, BAS = gi.BAS, MAC = gi.MAC, HVY = gi.HVY, ARM = gi.ARM, HUL = gi.HUL, FUL = gi.FUL, PRT = gi.PRT;
-const PORT = si.PORT, CREW = si.CREW, YARD = si.YARD, WORKS = [[PORT, PRT], [YARD, HUL]];
+const PORT = si.PORT, CREW = si.CREW, YARD = si.YARD;
 const STAPLES = [["RARE", "rare"], ["RADM", "rad"], ["CRYM", "cry"], ["SPIC", "spice"], ["PETR", "pet"], ["MINE", "ore"], ["FIBR", "fibre"]];
 const POL_NAMES = ["Crown", "League", "Compact", "Dominion", "Concord", "Hegemony"];
 
 // everything a world needs beyond its economy once people live on it
 export function settle(g, w) {
   openWorld(w); w.f[CREW].acct = g.pols[w.pol].mer; w.due = 0;
-  w.links = []; w.block = -1; w.portFrac = LIGHTER; w.portWant = 0; w.navyCrew = 0; w.exit = 0; w.went = 0; w.came = 0;
+  w.links = []; w.block = -1; w.portFrac = LIGHTER; w.portWant = 0; w.pwantS = 0; w.pcall = 0; w.pcallS = 0; w.pworth = 0; w.pworthS = 0; w.ph = 0; w.navyCrew = 0;
+  w.book = { m: 0, n: 0 }; w.ydm = 0; w.ydn = 0; w.hcost = 0;   // the shipyard's order book: money paid ahead for merchant ships and for warships
+  w.exit = 0; w.went = 0; w.came = 0;
   w.fx = []; w.col = null; w.colWait = 0; w.st.store = new Float64Array(G); w.st.rate = new Float64Array(G); w.st.sell = new Float64Array(G);
   w.st.xb = new Float64Array(G); w.founded = g.t; if (w.mother === undefined) w.mother = -1;
   g.open.push(w.i);
 }
 export function newPolity(g, cap) {
-  const p = { i: g.pols.length, name: "", cap: cap.i, navy: 0, arm: 0, war: null, truce: 0, alive: true, abid: 0, hbid: 0, ready: 1, wars: 0, mer: newHouse(), chest: { cash: 0 }, def: DEFENCE, toll: DUTY, fleetEx: 0 };
+  const p = { i: g.pols.length, name: "", cap: cap.i, navy: 0, ships: [], slip: 0, named: {}, manned: 0, arm: 0, war: null, truce: 0, alive: true, abid: 0, hbid: 0, ready: 1, wars: 0, mer: newHouse(), chest: { cash: 0 }, def: DEFENCE, toll: DUTY, fleetEx: 0 };
   p.name = cap.name + " " + POL_NAMES[p.i % POL_NAMES.length]; g.pols.push(p); cap.pol = p.i; return p;
 }
 const say = (g, kind, w, text) => g.events.push({ t: g.t, kind, w, text });
 const rivals = (g, p) => g.pols.some(q => q.alive && q !== p);
+
+// ---------- the empire's own works ----------
+// The shipyard builds to the empire's orders and makes no profit. The money ordered lies in its order book. The yard draws on it for wages, materials and slips,
+// takes on as many hands as the orders pay for, and offers more than the going wage when it cannot fill its places. A ship costs what it cost to build.
+function yardPlan(w) {
+  const f = w.f[YARD], sec = SECT[YARD], bk = w.book, tot = bk.m + bk.n, pl = w.pl;
+  const wref = f.L > 0 ? f.wage : w.wbar, unit = wref + f.y * f.cin, kitP = sec.kit[0] * pl[MAC] + sec.kit[1] * pl[HVY];
+  // the hands the orders would keep busy, laid out over half a year, and what of the order book the yard takes this fortnight to pay them
+  const Lwant = unit > 0 ? 2 * DT * tot / unit : 0, cap = 2 * f.K;
+  let take = Math.min(tot, Math.max(0, WORK_CAP * unit * Math.min(Lwant, cap) - f.cash)), grow = 0;
+  // where the orders want more slips than there are, part of the order money builds them: by a fifth a year of what is there or of what is wanted
+  if (Lwant > f.K && tot > take) grow = Math.min(tot - take, 0.5 * 2 * DT * tot, BUILD * DT * kitP * Math.max(f.K, Math.min(Lwant, 1e3 + 5 * f.K)));
+  const out = take + grow;
+  if (out > 0) { const sm = bk.m / tot; bk.m -= out * sm; bk.n -= out * (1 - sm); f.cash += take; f.inv += grow; w.ydm += out * sm; w.ydn += out * (1 - sm); }
+  f.Ld = unit > 0 ? Math.min(f.cash / (WORK_CAP * unit), cap) : 0;
+  f.avp = f.Ld > 0 ? Math.max(0, f.cash / (WORK_CAP * Math.max(f.L, 0.25 * f.Ld, 1)) - f.y * f.cin) : 0;
+  // what a ton of ship costs to build here: materials, pay, and the wear and keep of the slips
+  // (quoted at the size of the yard there is, or of the one the orders want, not at however few hands happen to be on the slips today)
+  const yq = sec.prod * DT * (sec.scale ? Math.min(1, (Math.max(f.L, f.K, Lwant, 100) / sec.scale) ** SCALE_EXP) : 1);
+  w.hcost = f.cin + (wref + kitP * (DEPREC + RHO) * DT) / yq; if (f.y > 0) w.pe[HUL] = w.pl[HUL] = f.cin + Math.max(wref, f.avp) / f.y;
+  w.seen[HUL] = f.K > 0 ? 1 : 0;
+}
+// Ships come off the slips to whoever ordered them, in proportion to what each has lately paid in. Merchant tonnage joins the fleet as it is built.
+// A capital ship is commissioned whole, when the work in her is done.
+function yardDeliver(g, w) {
+  const f = w.f[YARD], q = f.out; if (!(q > 0)) return;
+  const p = g.pols[w.pol], sm = w.ydm + w.ydn > 0 ? w.ydm / (w.ydm + w.ydn) : 1; f.out = 0; f.sal = q; f.rev = 0;
+  p.mer.H += q * sm; p.mer.bv += q * sm * w.hcost; p.slip += q * (1 - sm); w.ydm *= 0.9; w.ydn *= 0.9;
+  while (p.slip >= WARSHIP) { p.slip -= WARSHIP; launch(g, p); }
+}
+function launch(g, p) {
+  const base = SHIP_NAMES[Math.floor(g.rng() * SHIP_NAMES.length)], k = p.named[base] = (p.named[base] || 0) + 1;
+  p.ships.push({ name: k > 1 ? base + " " + ROMAN[Math.min(k, ROMAN.length) - 1] : base, born: g.t }); p.navy = p.ships.length;
+  if (g.t > 0) say(g, "launch", p.cap, `The ${p.name} commissions the capital ship ${p.ships[p.ships.length - 1].name}`);
+}
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"];
+export const commission = (g, p, n) => { for (let i = 0; i < n; i++) launch(g, p); p.manned = p.ships.length; };
+// The port works the cargo of every ship that calls and charges what the work costs it. It takes on hands for the tonnage that wants handling,
+// and can pay them no more than the handling is worth to the ships, which is what their own boats would cost them instead. The empire's chest finds its working money and its plant.
+function portPlan(w, st) {
+  const f = w.f[PORT], sec = SECT[PORT], pl = w.pl, wref = f.L > 0 ? f.wage : w.wbar;
+  // the charge is quoted at the size of port the cargo calling would keep busy, so that a port not yet built can be seen to be worth building
+  const Lcall = w.pcallS / (sec.prod * DT), eff = sec.scale ? Math.min(1, (Math.max(f.L, Lcall, 100) / sec.scale) ** SCALE_EXP) : 1, yq = sec.prod * eff * DT;
+  w.pe[PRT] = w.pl[PRT] = f.cin + wref / yq; w.seen[PRT] = 1;
+  const y = f.y > 0 ? f.y : yq, Lneed = w.pwantS / y, unit = wref + y * f.cin, kitP = sec.kit[0] * pl[MAC] + sec.kit[1] * pl[HVY];
+  f.avp = Math.max(0, (w.pworth - f.cin) * y);
+  f.Ld = f.avp >= wref ? Math.min(Lneed, f.K) + (Lneed > f.K ? Math.min(f.K, (Lneed - f.K) / SHIFT) : 0) : 0;
+  const lim = 0.3 * st.cash * STATE_SPEND, top = Math.min(lim, Math.max(0, WORK_CAP * unit * f.Ld - f.cash));
+  const grow = Lneed > f.K && f.avp >= wref ? Math.min(lim - top, BUILD * DT * kitP * Math.max(f.K, Math.min(Lneed, 100 + 5 * f.K))) : 0;
+  if (top + grow > 0) { st.cash -= top + grow; f.cash += top; f.inv += grow; }
+}
 
 // ---------- before bids: the ports, the merchant marine's money, and what share of the empire's spending is spoken for ----------
 export function statePlan(g) {
@@ -37,17 +90,8 @@ export function statePlan(g) {
     const w = W[a], p = g.pols[w.pol], st = p.chest;
     w.f[CREW].acct = p.mer; if (a !== p.cap) w.f[CREW].Ld = 0;
     if (w.due > 0) { st.cash += w.due; w.due = 0; }   // what a port clears goes to the empire
-    // the port and the shipyard are the empire's own works: the empire tops up their working money and enlarges them while they pay.
-    // A yard is begun only where the empire orders ships, which is at the yards it has or, having none, at its capital.
-    for (const [s, o] of WORKS) {
-      const f = w.f[s], re = f.K > 0 ? Math.min(f.r, f.rr) : f.r;
-      const top = f.Ld > f.L && f.avp > f.wage ? Math.max(0, (f.wage + f.y * f.cin) * f.Ld * (WORK_CAP - 1) - f.cash) : 0;
-      const grow = re > RHO && w.dem[o] > 0 ? Math.min(1, (re - RHO) / RHO) * BUILD * DT * Math.max(f.bv, w.dem[o] * TPY) : 0;
-      const pay = Math.min(top + grow, 0.3 * st.cash * STATE_SPEND);
-      if (pay > 0) { const t = Math.min(top, pay), b = pay - t; st.cash -= pay; f.cash += t + 0.2 * b; f.inv += 0.8 * b; }
-    }
+    yardPlan(w); portPlan(w, st);
     if (w.col && !w.col.sail) p.cols++;
-    w.st.hold = 0;
   }
   for (const p of g.pols) {
     if (!p.alive) continue;
@@ -77,11 +121,12 @@ export function stateBids(g) {
     }
     if (p.cap === a) p.abid = p.hbid = p.bd = 0;
     if (p.cap === a && p.defNow > 0) {
-      const Bd = B0 * p.defNow; p.bd = Bd; const use = p.navy * ARM_PER_TON * DT * (p.war ? 10 : 1), crewCost = w.navyCrew * (w.f[CREW].wage || w.wbar);
+      const Bd = B0 * p.defNow; p.bd = Bd; const use = p.ships.length * WARSHIP_ARMS * DT * (p.war ? 10 : 1), crewCost = w.navyCrew * (w.f[CREW].wage || w.wbar);
       p.abid = Math.min(0.5 * Bd, Math.max(0, 26 * use - p.arm) * w.pe[ARM]);
       p.hbid = Math.max(0, Bd - p.abid - crewCost);
       if (p.abid > 0) { w.bid[ARM] += p.abid; w.want[ARM] += p.abid / w.pe[ARM]; }
-      if (p.hbid > 0) { w.bid[HUL] += p.hbid; }
+      // what is left of the navy money after arms and crews is paid into the yard's order book for the next capital ship
+      if (p.hbid > 0) { st.cash -= p.hbid; w.book.n += p.hbid; }
     }
     // stores landed with a colony are sold off through its first year
     for (let k = 0; k < G; k++) { const q = Math.min(w.st.store[k], w.st.rate[k]); w.st.sell[k] = q; if (q > 0) offerFree(w, k, q, 0); }
@@ -92,19 +137,21 @@ export function stateSettle(g) {
   const W = g.worlds;
   for (const a of g.open) {
     const w = W[a], p = g.pols[w.pol], st = p.chest, xb = w.st.xb;
+    yardDeliver(g, w);
     if (w.col) for (let k = 0; k < G; k++) if (xb[k] > 0) { p.owed -= xb[k]; if (w.tr[k]) { const pay = xb[k]; w.col.have[k] += pay / w.p[k]; st.cash -= pay; } }
     for (let k = 0; k < G; k++) if (w.st.sell[k] > 0 && w.tr[k]) { w.st.cash += w.st.sell[k] * w.p[k]; w.st.store[k] -= w.st.sell[k]; }
     if (p.cap === a) {
       if (p.abid > 0 && w.tr[ARM]) { const pay = p.abid; p.arm += pay / w.p[ARM]; st.cash -= pay; }
-      if (p.hbid > 0 && w.tr[HUL]) { const pay = p.hbid; p.navy += pay / w.p[HUL]; st.cash -= pay; }
-      const use = p.navy * ARM_PER_TON * DT * (p.war ? 10 : 1), got = Math.min(p.arm, use); p.arm -= got;
+      const use = p.ships.length * WARSHIP_ARMS * DT * (p.war ? 10 : 1), got = Math.min(p.arm, use); p.arm -= got;
       p.ready += 0.2 * ((use > 0 ? got / use : 1) - p.ready);
-      p.navy *= 1 - DT / SHIP_LIFE; if (p.navy < 1) p.navy = 0;
+      // a capital ship is broken up when she is worn out
+      while (p.ships.length && g.t - p.ships[0].born > SHIP_LIFE * TPY) p.ships.shift();
+      p.navy = p.ships.length;
       // the state pays the navy's share of the crews hired at the capital
       const crew = w.f[CREW];
       if (w.navyCrew > 0 && crew.Ld > 0) { const pay = Math.min(Math.max(0, st.cash - p.owed) /* less what it has bid elsewhere this fortnight */, (crew.paid || 0) * w.navyCrew / crew.Ld); st.cash -= pay; p.mer.cash += pay; }
       // it keeps in commission only the ships whose crews its navy money can pay; the rest are laid up, and do not fight
-      const full = p.navy * CREW_PER_TON; w.navyCrew = Math.min(full, (p.bd || 0) / Math.max(1e-9, crew.wage || w.wbar)); p.man = full > 0 ? w.navyCrew / full : 1;
+      p.manned = Math.min(p.ships.length, Math.floor((p.bd || 0) / (WARSHIP_CREW * Math.max(1e-9, crew.wage || w.wbar)))); w.navyCrew = p.manned * WARSHIP_CREW;
     }
     if (st.cash < 0) { g.neg -= st.cash; st.cash = 0; } if (w.st.cash < 0) { g.neg -= w.st.cash; w.st.cash = 0; }   // counted, and checked by the tests: it should never be more than rounding
   }
@@ -152,7 +199,7 @@ function kitFor(g, cw, mw, n) {
 // what the marine's ships cost to keep a fortnight, a ton of hull, on a run that burns d parsecs a fortnight
 function shipCost(g, p, d, fw) {
   const m = p.mer, hw = g.worlds[p.cap];
-  return CREW_PER_TON * (hw.f[CREW].wage || hw.wbar) + (1 / SHIP_LIFE + RHO) * DT * (m.H > 0 ? m.bv / m.H : hw.pe[HUL]) + FUEL_PER_JUMP * d * fw.pe[FUL];
+  return CREW_PER_TON * (hw.f[CREW].wage || hw.wbar) + (1 / SHIP_LIFE + RHO) * DT * (m.pH > 0 ? m.pH : hw.pe[HUL]) + FUEL_PER_JUMP * d * fw.pe[FUL];
 }
 // what a deposit or a stretch of land is worth to the empire: what it could yield at the prices of the world the expedition sails from, but no more than a fifth of what that world spends on the good in a year
 function worth(g, mw, cw, s, nat) {
@@ -253,7 +300,11 @@ function colonise(g, w) {
 }
 
 // ---------- war ----------
-const strength = p => p.navy * (p.man === undefined ? 1 : p.man) * (0.3 + 0.7 * p.ready);
+// an empire's strength is its capital ships in commission, counted for less while they are short of arms
+const strength = p => Math.min(p.manned, p.ships.length) * (0.3 + 0.7 * p.ready);
+// ships lost in a fortnight's fighting: the expected number, with the odd fraction left to chance
+function sink(g, p, e, names) { let n = Math.floor(e); if (g.rng() < e - n) n++; n = Math.min(n, p.ships.length); for (let i = 0; i < n; i++) names.push(p.ships.splice(Math.floor(g.rng() * p.ships.length), 1)[0].name); p.navy = p.ships.length; return n; }
+const listed = a => a.length + " capital ship" + (a.length > 1 ? "s" : "") + " (" + a.slice(0, 4).join(", ") + (a.length > 4 ? " and others" : "") + ")";
 function border(g, p, q) {   // q's world nearest to any of p's, by preference not its capital
   const W = g.worlds, n = W.length, D = g.map.D; let best = null, bd = 99;
   for (const a of g.open) if (W[a].pol === p.i) for (const b of g.open) if (W[b].pol === q.i) { const d = D[a * n + b] + (b === q.cap ? 0.5 : 0); if (d < bd) { bd = d; best = W[b]; } }
@@ -267,7 +318,9 @@ function contacts(g, p, q) {
 }
 function endWar(g, p, q, text) {
   const W = g.worlds; for (const a of g.open) if (W[a].block === p.i || W[a].block === q.i) W[a].block = -1;
-  p.war = q.war = null; p.truce = q.truce = g.t + TRUCE_YEARS * TPY; say(g, "peace", p.cap, text);
+  const war = p.war && p.war.lead ? p.war : q.war, lead = war === p.war ? p : q, other = lead === p ? q : p, parts = [];
+  if (war && war.lostN && war.lostN.length) parts.push(`the ${lead.name} lost ${listed(war.lostN)}`); if (war && war.sunkN && war.sunkN.length) parts.push(`the ${other.name} lost ${listed(war.sunkN)}`);
+  p.war = q.war = null; p.truce = q.truce = g.t + TRUCE_YEARS * TPY; say(g, "peace", p.cap, text + (parts.length ? ". In the fighting " + parts.join(" and ") : ""));
 }
 // A port is taken one at a time. The world keeps its own government and changes whose ships call. If it was the loser's capital, the loser's court and fleet
 // move to the largest world it has left; an empire ends only when it has no world left.
@@ -280,7 +333,7 @@ function takeWorld(g, p, q, w) {
     else {
       // nothing is left: the victor takes the chest and the merchant marine's purse, and the half of its ships that are not burnt or fled
       const m = p.mer, qm = q.mer; p.chest.cash += q.chest.cash; q.chest.cash = 0; m.cash += qm.cash; m.fund += qm.fund; m.H += 0.5 * qm.H; m.bv += 0.5 * qm.bv; qm.cash = qm.fund = qm.H = qm.bv = 0;
-      p.navy += 0.5 * q.navy; q.navy = 0; q.alive = false;
+      for (const sh of q.ships.splice(0).filter((x, i) => i % 2 === 0)) p.ships.push(sh); p.ships.sort((x, y) => x.born - y.born); p.navy = p.ships.length; q.navy = 0; q.alive = false;
       say(g, "conquest", w.i, `${w.name} falls: the ${q.name} is no more`);
       endWar(g, p, q, `The war ends with the fall of ${w.name}`);
     }
@@ -293,8 +346,8 @@ function wars(g) {
     if (!p.alive || !p.war || p.war.lead !== true) continue;
     const q = P[p.war.foe], war = p.war, sp = strength(p), sq = strength(q), tw = W[war.target];
     // the fleets meet off the target world every fortnight
-    const lp = Math.min(p.navy, BATTLE_LOSS * sq), lq = Math.min(q.navy, BATTLE_LOSS * sp); p.navy -= lp; q.navy -= lq; war.lost += lp; war.sunk += lq;
-    if (strength(p) > 1.5 * strength(q) && p.navy > 0) {
+    if (!war.lostN) { war.lostN = []; war.sunkN = []; } sink(g, p, BATTLE_LOSS * sq, war.lostN); sink(g, q, BATTLE_LOSS * sp, war.sunkN);
+    if (strength(p) > 1.5 * strength(q) && strength(p) > 0) {
       // A blockaded world yields when its people have had enough of going without: the worse they live than when the blockade began, the sooner.
       // A world that needs nothing from the stars loses nothing and never yields.
       if (tw.block !== p.i) { tw.block = p.i; war.siege = g.t; war.qol0 = Math.max(0.05, tw.qol); say(g, "blockade", tw.i, `The ${p.name} blockades ${tw.name}`); }
@@ -305,7 +358,7 @@ function wars(g) {
     } else if (tw.block === p.i) { tw.block = -1; say(g, "relief", tw.i, `The blockade of ${tw.name} is broken`); }
     if (!p.war) continue;
     const age = (g.t - war.since) / TPY;
-    if (p.navy <= 0 || strength(q) > 3 * strength(p) || (age > 3 && g.rng() < 0.3 * DT)) {
+    if (strength(p) <= 0 || strength(q) > 3 * strength(p) || (age > 3 && g.rng() < 0.3 * DT)) {
       // the attacker is spent: peace, each keeping what it holds; a beaten attacker pays
       if (strength(q) > 2 * strength(p)) { const pay = 0.2 * p.chest.cash; p.chest.cash -= pay; q.chest.cash += pay; endWar(g, p, q, `The ${p.name} sues for peace and pays the ${q.name} an indemnity`); }
       else endWar(g, p, q, `The ${p.name} and the ${q.name} make peace`);
@@ -318,7 +371,7 @@ function wars(g) {
       if (q === p || !q.alive || q.war || g.t < q.truce) continue;
       const b = border(g, p, q); if (!b.w || b.d > 2 * REACH) continue;
       // an empire goes to war for a neighbour's ports when it expects to take them: a blockade needs half again the defender's strength
-      const ratio = Math.min(4, strength(p) / (strength(q) + 1)); if (ratio <= 1.5) continue;
+      const ratio = Math.min(4, strength(p) / (strength(q) + 0.25)); if (ratio <= 1.5) continue;
       if (g.rng() < WAR_CHANCE * ratio * contacts(g, p, q)) {
         p.war = { foe: q.i, lead: true, target: b.w.i, since: g.t, siege: 0, lost: 0, sunk: 0 }; q.war = { foe: p.i, lead: false, since: g.t }; p.wars++; q.wars++;
         say(g, "war", b.w.i, `The ${p.name} goes to war with the ${q.name} over ${b.w.name}`); break;
@@ -337,9 +390,10 @@ function wars(g) {
     let inPort = 0; for (const leg of p.mer.legs) { const ea = kin.includes(leg.a), eb = kin.includes(leg.b); if (ea || eb) inPort += leg.hull * (ea && eb ? 1 : 0.5); }
     const pm = p.mer, sh = pm.H > 0 ? Math.min(0.9, inPort / pm.H) : 0, ships = pm.H * sh, val = pm.bv * sh, cash = pm.cash * sh;
     let bought = 0; for (let k = 0; k < G; k++) bought += w.imp[k] * w.p[k];
-    if (!(ships / 2 > strength(p) * (p.war ? 0.5 : 1) || bought < AUTARKY * w.pop * PART * w.wbar)) continue;
+    const armed = Math.floor(ships / 2 / WARSHIP);   // armed merchantmen, counted in squadrons that are a match for a capital ship
+    if (!(armed > strength(p) * (p.war ? 0.5 : 1) || bought < AUTARKY * w.pop * PART * w.wbar)) continue;
     const q = newPolity(g, w); for (const b of kin) W[b].pol = q.i; w.mother = -1;
-    pm.H -= ships; pm.bv -= val; pm.cash -= cash; q.mer.H = ships / 2; q.mer.bv = val / 2; q.mer.cash = cash; q.navy = ships / 2; q.toll = p.toll;
+    pm.H -= ships; pm.bv -= val; pm.cash -= cash; { const keep = ships > 0 ? 1 - armed * WARSHIP / ships : 0; q.mer.H = ships * keep; q.mer.bv = val * keep; } q.mer.cash = cash; commission(g, q, armed); q.toll = p.toll;
     linkWorlds(g);
     const tail = kin.length > 1 ? ` and takes ${kin.length - 1} daughter world${kin.length > 2 ? "s" : ""} with it` : "";
     if (!p.war && strength(p) > strength(q)) {
@@ -390,9 +444,9 @@ function abandon(g, w) {
   if (p.cap === w.i) {   // a capital that dies: the largest world left under the flag becomes the capital, or the empire ends
     let nc = -1; for (const a of g.open) if (W[a].pol === p.i && (nc < 0 || W[a].pop > W[nc].pop)) nc = a;
     if (nc >= 0) { p.cap = nc; W[nc].mother = -1; home = p.chest; }
-    else { p.alive = false; p.navy = 0; if (p.war) { const q = g.pols[p.war.foe]; q.war = null; p.war = null; } const heir = g.pols.find(x => x.alive); if (heir) heir.chest.cash += p.mer.cash + p.mer.fund + p.chest.cash; p.mer.cash = p.mer.fund = p.mer.H = p.mer.bv = 0; p.chest.cash = 0; home = heir ? heir.chest : null; }
+    else { p.alive = false; p.navy = 0; p.ships = []; if (p.war) { const q = g.pols[p.war.foe]; q.war = null; p.war = null; } const heir = g.pols.find(x => x.alive); if (heir) heir.chest.cash += p.mer.cash + p.mer.fund + p.chest.cash; p.mer.cash = p.mer.fund = p.mer.H = p.mer.bv = 0; p.chest.cash = 0; home = heir ? heir.chest : null; }
   } else home = p.chest;
-  const left = moneyOf(w);
+  const left = moneyOf(w); w.book = { m: 0, n: 0 };
   openWorld(w); w.on = false; w.failed = (w.failed || 0) + 1; w.pop = 0; w.col = null; w.mother = -1; w.pol = -1;
   if (home) home.cash += left;
   linkWorlds(g);
@@ -413,8 +467,10 @@ export function affairs(g) {
     if (g.t % TPY === 0) {
       // once a year the empire looks at what it has to fear: the strongest neighbour within reach, and the merchant ships a rebel world of its own could seize and arm
       // (half the fleet in port, half of those armed). Weaker than that, it puts more of its spending into warships; twice as strong, less.
-      let top = p.nw > 1 ? 0.25 * p.mer.H : 0; for (const q of g.pols) if (q !== p && q.alive && border(g, p, q).d <= 2 * REACH) top = Math.max(top, strength(q));
-      if (strength(p) < top) p.def = Math.min(DEFENCE_WAR, p.def * 1.2); else if (strength(p) > 2 * top) p.def = Math.max(DEFENCE / 10, p.def / 1.2);
+      let top = p.nw > 1 ? 0.25 * p.mer.H / WARSHIP : 0; for (const q of g.pols) if (q !== p && q.alive && border(g, p, q).d <= 2 * REACH) top = Math.max(top, strength(q));
+      // it counts the ships it has on the slips and paid for as well as those in commission, so as not to order the same fleet twice
+      const cw = W[p.cap], coming = (p.slip + (cw.hcost > 0 ? cw.book.n / cw.hcost : 0)) / WARSHIP;
+      if (strength(p) + coming < top) p.def = Math.min(DEFENCE_WAR, Math.max(p.def, DEFENCE / 10) * 1.2); else if (strength(p) > 2 * top) { p.def /= 1.2; if (p.def < DEFENCE / 20) p.def = 0; }
     }
   }
   wars(g);

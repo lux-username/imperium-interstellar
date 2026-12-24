@@ -191,6 +191,7 @@ export function bids(w) {
       // and a workplace is worth what it brings in over the wage for as long as it lasts, at the return owners ask: no more is paid for its machines and metal than that leaves
       const k0 = sec.kit[0], k1 = sec.kit[1], c0 = k0 * pe[MAC], c1 = k1 * pe[HVY], wr = f.L > 0 ? f.wage : w.wbar, worth = Math.max(0, f.avp - wr) * TPY / (RHO + DEPREC);
       f.klim[0] = k0 > 0 ? (worth - c1) / k0 : 0; f.klim[1] = k1 > 0 ? (worth - c0) / k1 : 0;
+      if (IMPERIAL(s)) f.klim[0] = f.klim[1] = 1e300;   // the empire has decided to build: its works buy their plant at whatever the market asks
       if (f.klim[0] > 0 && f.klim[1] > 0) { const lay = 2 * DT * f.inv,   /* a plant fund is laid out over half a year: works are not built in a fortnight */ b0 = lay * c0 / (c0 + c1), b1 = lay - b0; f.kbid[0] = b0; f.kbid[1] = b1; f.klim[0] = bidAt(w, MAC, b0, f.klim[0]); f.klim[1] = bidAt(w, HVY, b1, f.klim[1]); }
       else { f.cash += f.inv; f.inv = 0; }   // plant money for a workplace that would not earn its cost goes back to the till, and from there to the owners
     }
@@ -201,7 +202,7 @@ export function bids(w) {
   if (B > 0) { sb[SVC] = B * 0.6; sb[BAS] = B * 0.2; sb[HVY] = B * 0.2; for (let g = 0; g < G; g++) bid[g] += sb[g]; }
   // what local producers put on sale
   for (let g = 0; g < G; g++) w.fo[g].length = 0;
-  for (let s = 0; s < NS; s++) if (s !== CREW) { const f = F[s], o = SECT[s].o; f.offer = o === SVC || o === PRT ? f.out : f.out * Math.min(1, RELEASE * Math.max(1, w.seen[o] > 0.5 && w.pl[o] > 0 ? w.pe[o] / w.pl[o] : 1)); off[o] += f.offer; }   // a maker sells out of its warehouse faster the further the price stands above the usual
+  for (let s = 0; s < NS; s++) if (s !== CREW) { const f = F[s], o = SECT[s].o; f.offer = IMPERIAL(s) ? 0 /* the empire's works sell nothing at market */ : o === SVC || o === PRT ? f.out : f.out * Math.min(1, RELEASE * Math.max(1, w.seen[o] > 0.5 && w.pl[o] > 0 ? w.pe[o] / w.pl[o] : 1)); off[o] += f.offer; }   // a maker sells out of its warehouse faster the further the price stands above the usual
   for (let g = 0; g < G; g++) w.sup[g] = off[g];
 }
 
@@ -307,7 +308,7 @@ export function produce(w) {
     const kitP = sec.kit[0] * pe[MAC] + sec.kit[1] * pe[HVY];
     f.K *= 1 - DEPREC * DT; if (f.K < 1e-6) f.K = 0; f.bv *= 1 - DEPREC * DT;
     const Lw = Math.max(f.L, f.Ld, 0.5 * f.K), wc = WORK_CAP * (f.wage * Lw + f.cin * f.y * Lw);
-    let spare = f.cash - wc;
+    let spare = s === YARD ? 0 /* a yard's money is its customers', paid ahead for ships */ : f.cash - wc;
     const prof = f.rev - f.paid - f.spent; if (f.bv > 0) f.rr += 0.05 * (Math.max(-1, Math.min(1, prof * TPY / f.bv - DEPREC)) - f.rr);   // what the line has really been earning on what its plant cost
     const re = Math.min(f.r, f.rr);
     if (spare > 0 && re > -RHO && f.K > 0) { const rep = Math.min(spare, DEPREC * DT * f.bv * Math.min(1, 1 + re / RHO)); f.cash -= rep; f.inv += rep; spare -= rep; w.fl.repl += rep; }   // the allowance on what the plant cost, set aside while the plant still pays
@@ -338,7 +339,7 @@ export function people(w) {
 }
 
 export function moneyOf(w) {
-  let m = w.pool.hh.m + w.own.hh.m + w.st.cash + (w.due || 0) + w.leave.m;
+  let m = w.pool.hh.m + w.own.hh.m + w.st.cash + (w.due || 0) + w.leave.m + (w.book ? w.book.m + w.book.n : 0);
   if (w.sea) for (const x of w.sea) m += x.m;   // the purses of those still on the ships bound here
   for (let s = 0; s < NS; s++) { const f = w.f[s]; m += f.hh.m + (s === CREW ? 0 : f.cash) + f.inv; }
   return m;

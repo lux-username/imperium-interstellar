@@ -104,7 +104,7 @@ export const WORK_CAP = 2;         // fortnights of costs a firm keeps as workin
 export const PAYLOAD = [0, 0.6, 0.45, 0.3];  // share of a hull left for cargo on a leg of 1, 2, 3 parsecs (the rest is drive and tankage)
 export const REACH = 3;            // parsecs: the longest single jump a trader makes
 export const JUMPS = 3;            // a marine runs lines no further than this many jumps from home, refuelling at the ports between
-export const YARD_LEAN = 4;        // how hard hull orders lean to the cheaper yard: one a tenth dearer gets about a third fewer (invented)
+export const YARD_LEAN = 4;        // how hard ship orders lean to the yard that builds cheaper: one a tenth dearer gets about a third fewer (invented)
 export const FUEL_PER_JUMP = 0.1;  // of hull tons, per parsec jumped
 export const CREW_PER_TON = 0.02;  // one hand per 50 tons
 export const SHIP_LIFE = 40;       // years
@@ -122,7 +122,13 @@ export const SUBSIDY_HULL = 20000; // hull tons kept on the colony run by that s
 export const FOREIGN_DUTY = 2;     // foreign ships pay this many times the toll (Lukas)
 export const DEFENCE = 0.1;        // share of an empire's spending that goes to warships in peace to begin with; each then moves its own between a tenth of this and the war share
 export const DEFENCE_WAR = 0.5;    // and in war, which is also the most it spends in an arms race
-export const ARM_PER_TON = 0.02;   // tons of arms a warship ton uses a year in peace (ten times that fighting)
+export const WARSHIP = 6e8;         // yard work in a capital ship, in tons of merchant ship: think of a two-million-ton ship, each ton of it taking 300 times the work of a ton of freighter (invented)
+export const WARSHIP_CREW = 1e5;    // hands aboard a capital ship (invented)
+export const WARSHIP_ARMS = 1e5;    // tons of arms and stores a capital ship uses a year in peace (ten times that fighting) (invented)
+export const SHIP_NAMES = ["Resolute", "Vigilant", "Dauntless", "Implacable", "Steadfast", "Sovereign", "Tempest", "Meridian", "Constant", "Defiance", "Harbinger", "Radiant", "Unbowed", "Lodestar",
+  "Tireless", "Ardent", "Bulwark", "Corona", "Daybreak", "Equinox", "Fearless", "Guardian", "Horizon", "Intrepid", "Justice", "Kestrel", "Leviathan", "Monarch", "Nightfall", "Oathkeeper", "Paragon",
+  "Reckoning", "Sentinel", "Thunder", "Unity", "Valiant", "Warden", "Zenith", "Aurora", "Bastion", "Concordance", "Diligent", "Endurance", "Firebrand", "Gallant", "Herald", "Ironside", "Jubilant",
+  "Longwatch", "Majestic", "Northwind", "Obdurate", "Perseverance", "Redoubt", "Solstice", "Triumph", "Undaunted", "Vanguard", "Wayfarer", "Zealous"];
 export const WAR_CHANCE = 0.004;   // a year, between states of equal strength, for each world of the one that lies within two jumps of the other
 export const BATTLE_LOSS = 0.04;   // share of the enemy's fighting strength each side sinks per fortnight of battle
 export const SIEGE_RATE = 2;         // a blockaded world that has lost half its living standard yields within about a year (invented)

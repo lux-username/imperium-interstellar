@@ -188,7 +188,7 @@ function worldCard(f) {
     const kv = [["People", fmt(v("pop"))], ["Needs met", pct(v("need"))], ["Comforts met", pct(v("comf"))], ["Wage a fortnight", fmt(v("wage"))], ["Unemployed", pct(v("idle"))], ["Port class", portClass(v("tons")) + " · " + fmt(v("tons")) + " t"], [f.pols[f.pol[a]].cap === a ? "Empire's merchant ships" : "Merchant ships based here", fmt(v("hull")) + " t"], ["Arrived this year", fmt(v("came"))], ["Left this year", fmt(v("went"))], ["Money on the world", fmt(v("money"))], ["World government's chest", fmt(v("taxes"))]];
     const lines = SECT.map((s, i) => [s.name, f.L[a * NS + i]]).filter(r => r[1] > 0).sort((p, q) => q[1] - p[1]).slice(0, 7), lmax = lines.length ? lines[0][1] : 1, hands = v("pop") * PART;
     const net = GOODS.map((gd, k) => [gd.name, f.x[a * G + k]]), out = net.filter(r => r[1] > 1).sort((p, q) => q[1] - p[1]).slice(0, 4), inn = net.filter(r => r[1] < -1).sort((p, q) => p[1] - q[1]).slice(0, 4);
-    const prices = GOODS.map((gd, k) => [gd.name, f.p[a * G + k]]).filter(r => r[1] > 0);
+    const prices = GOODS.map((gd, k) => [gd.id === "HUL" || gd.id === "PRT" ? gd.name + " (the empire's cost)" : gd.name, f.p[a * G + k]]).filter(r => r[1] > 0);
     h = `<h2>${esc(w.name)}</h2><p class="sub">${planet}</p><p style="margin:8px 0 0">${pills}</p>
       <div class="kv">${kv.map(r => `<div><b>${r[1]}</b><span>${r[0]}</span></div>`).join("")}</div>
       <canvas id="spark" aria-label="People on this world over the years"></canvas>
@@ -208,11 +208,11 @@ function worldCard(f) {
   }
 }
 function polTable(f) {
-  $("pols").innerHTML = `<tr><th>Empire</th><th>Capital</th><th class="n">Worlds</th><th class="n">People</th><th class="n">Merchant ships</th><th class="n">War fleet</th><th class="n">Chest</th><th class="n">Toll</th><th>At war with</th></tr>` + g.pols.map((p, i) => { const q = f.pols[i]; if (!q) return ""; return `<tr><td><span style="color:${POL[i % POL.length]}">●</span> ${esc(p.name)}</td><td>${q.alive && q.cap >= 0 ? esc(g.worlds[q.cap].name) : "–"}</td><td class="n">${q.alive ? q.worlds : "–"}</td><td class="n">${q.alive ? fmt(q.pop) : "fallen"}</td><td class="n">${q.alive ? fmt(q.fleet) + " t" : "–"}</td><td class="n">${q.alive ? fmt(q.navy) + " t" : "–"}</td><td class="n">${q.alive ? fmt(q.cash) : "–"}</td><td class="n">${q.alive ? pct(q.toll) : "–"}</td><td>${q.war >= 0 ? esc(g.pols[q.war].name) : "at peace"}</td></tr>`; }).join("");
+  $("pols").innerHTML = `<tr><th>Empire</th><th>Capital</th><th class="n">Worlds</th><th class="n">People</th><th class="n">Merchant ships</th><th class="n">Capital ships</th><th class="n">Chest</th><th class="n">Toll</th><th>At war with</th></tr>` + g.pols.map((p, i) => { const q = f.pols[i]; if (!q) return ""; return `<tr><td><span style="color:${POL[i % POL.length]}">●</span> ${esc(p.name)}</td><td>${q.alive && q.cap >= 0 ? esc(g.worlds[q.cap].name) : "–"}</td><td class="n">${q.alive ? q.worlds : "–"}</td><td class="n">${q.alive ? fmt(q.pop) : "fallen"}</td><td class="n">${q.alive ? fmt(q.fleet) + " t" : "–"}</td><td class="n">${q.alive ? q.navy + (q.manned < q.navy ? " (" + (q.navy - q.manned) + " laid up)" : "") + (q.slip > 0.05 ? ", next " + pct(q.slip) + " built" : "") : "–"}</td><td class="n">${q.alive ? fmt(q.cash) : "–"}</td><td class="n">${q.alive ? pct(q.toll) : "–"}</td><td>${q.war >= 0 ? esc(g.pols[q.war].name) : "at peace"}</td></tr>`; }).join("");
 }
 let logKey = "";
 function chronicle() {
-  const upto = (S.year + 1) * TPY, evs = g.events.filter(e => e.t < upto), key = evs.length + ":" + S.year; if (key === logKey) return; logKey = key;
+  const upto = (S.year + 1) * TPY, evs = g.events.filter(e => e.t < upto && e.kind !== "launch"), key = evs.length + ":" + S.year; if (key === logKey) return; logKey = key;
   $("log").innerHTML = evs.slice(-120).reverse().map(e => `<li data-y="${Math.ceil(e.t / TPY)}" data-w="${e.w ?? -1}"><time>y ${Math.floor(e.t / TPY)}</time><i style="background:${EV_COL[e.kind] || "#909aad"}"></i><span>${esc(e.text)}</span></li>`).join("") || `<li style="cursor:default"><time></time><i></i><span class="sub">Nothing of note yet.</span></li>`;
 }
 function draw() {
