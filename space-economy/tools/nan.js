@@ -11,7 +11,7 @@ for (let t = 0; t < +years * 26; t++) {
     for (const key of ["pop", "wbar", "qol"]) if (bad(w[key])) out.push(`${n} ${key}`);
     if (bad(w.st.cash)) out.push(`${n} st.cash`); if (bad(w.pool.N) || bad(w.pool.hh.m)) out.push(`${n} pool`); if (bad(w.own.hh.m)) out.push(`${n} own`);
     const m = g.pols[w.pol].mer; for (const key of ["cash", "fund", "H", "bv", "rr", "out"]) if (bad(m[key])) out.push(`${n} mer.${key} ${m[key]}`);
-    for (const l of m.legs) { if (bad(l.oh) || bad(l.hull) || bad(l.tank)) out.push(`${n} leg oh ${l.oh} hull ${l.hull} tank ${l.tank}`); for (let d = 0; d < 2; d++) for (let k = 0; k < GOODS.length; k++) if (bad(l.f[d][k]) || bad(l.hold[d][k]) || bad(l.bid[d][k])) out.push(`${n} leg->${g.worlds[l.b].name} ${GOODS[k].id} f ${l.f[d][k]} hold ${l.hold[d][k]} bid ${l.bid[d][k]}`); }
+    for (const l of m.legs) { if (bad(l.oh) || bad(l.hull)) out.push(`${n} leg oh ${l.oh} hull ${l.hull}`); for (let d = 0; d < 2; d++) for (let k = 0; k < GOODS.length; k++) if (bad(l.f[d][k]) || bad(l.hold[d][k]) || bad(l.bid[d][k])) out.push(`${n} leg->${g.worlds[l.b].name} ${GOODS[k].id} f ${l.f[d][k]} hold ${l.hold[d][k]} bid ${l.bid[d][k]}`); }
   }
   if (out.length) { console.log(`t${t} (y${(t / 26).toFixed(1)})`); console.log(out.slice(0, 25).join("\n")); break; }
 }

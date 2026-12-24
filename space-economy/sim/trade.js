@@ -3,7 +3,7 @@
 // scales each cargo up while the cargo pays and down while it does not, and knows only the prices at the two ends of a run.
 // It works runs between the empire's own ports and out to the ports of empires it is not at war with, where it pays the foreigner's toll.
 import { G, GOODS, gi, si, TPY, DT, RHO, FOREIGN_DUTY, PAYLOAD, REACH, JUMPS, YARD_LEAN, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, SHIP, FLOW_ADJ, LIGHTER,
-  BERTH, HOUSE_SEED, BUILD, LAND_PULL } from "./data.js";
+  BERTH, HOUSE_SEED, BUILD, LAND_PULL , TRICKLE} from "./data.js";
 import { offerFree, soldShare } from "./econ.js";
 
 const CARGO = GOODS.map((g, i) => (g.cargo ? i : -1)).filter(i => i >= 0);
@@ -11,11 +11,11 @@ const FUL = gi.FUL, HUL = gi.HUL, PRT = gi.PRT, CREW = si.CREW, YARD = si.YARD, 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const arr = () => new Float64Array(G);
 
-export const newHouse = () => ({ cash: 0, fund: 0, H: 0, bv: 0, slip: 0, slipv: 0, wear: 0, ships: 0, idle: 0, legs: [], rr: 0, util: 0, out: 0, prof: 0, hb: [], charter: 0, tons: 0 });
+export const newHouse = () => ({ cash: 0, fund: 0, H: 0, bv: 0, slip: 0, slipv: 0, wear: 0, ships: 0, idle: 0, cps: 0, dep: {}, legs: [], rr: 0, util: 0, out: 0, prof: 0, hb: [], charter: 0, tons: 0 });
 
 function newLeg(a, b, rt) {
   return { a, b, d: rt.d, pay: rt.pay, j: rt.j, way: [Array.from({ length: JUMPS - 1 }, arr), Array.from({ length: JUMPS - 1 }, arr)], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], cb: [arr(), arr()], n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
-    hull: 0, tank: 0, fbid: 0, fat: a, pb: [0, 0], pn: [0, 0], pu: [1, 1], oh: 0, ohd: [0, 0], wl: [0, 0], hf: 1, wt: 0, ask: 0, ships: 0, sub: 0, subBy: -1, subUntil: 0, vol: 0, pax: 0 };
+    hull: 0, lot: 0, subAcc: 0, flim: 0, mgv: [arr(), arr()], fbid: 0, fat: a, pb: [0, 0], pn: [0, 0], pu: [1, 1], oh: 0, ohd: [0, 0], wl: [0, 0], hf: 1, wt: 0, ask: 0, ships: 0, sub: 0, subBy: -1, subUntil: 0, vol: 0, pax: 0 };
 }
 
 // A run between ports more than one jump apart goes by way of the ports between, refuelling at each. Every jump takes a fortnight, so a hull on a run of j jumps
@@ -67,9 +67,9 @@ export const atWar = (g, p, q) => p.war !== null && p.war.foe === q;
 const shut = (g, w, p) => (w.block >= 0 && w.block !== p.i) || atWar(g, p, w.pol);
 
 // ---------- before the markets clear: land cargo, decide loads, put money down ----------
-// a marine keeps a working purse: a quarter-year of what it lays out, or two months of the cargoes it would carry if it had the money, and never less than a fiftieth of what its ships cost
-export const purse = m => Math.max(6 * m.out, 0.02 * m.bv);
-const ROOM = new Float64Array(G);
+// a marine keeps a working purse: a quarter-year of what it lays out, or the money to load every ship it has twice over (one cargo bought while the last is still unsold), and never less than a fiftieth of what its ships cost
+export const purse = m => Math.max(6 * m.out, 0.02 * m.bv, 2 * (m.cps || 0) * (m.ships || 0));
+const ROOM = new Float64Array(G), ORDER = CARGO.slice();
 // Port hands are worth to a ship what its own boats would cost it instead: worked by its own boats it turns round LIGHTER of a cargo, so each ton costs it 1/LIGHTER of the run.
 const BOATS = 1 / LIGHTER - 1;
 const WAIT = 13;   // fortnights a cargo will wait for a ship before the business is lost
@@ -107,10 +107,10 @@ export function tradeBids(g) {
           // of its own still stands unsold at the far end: a full warehouse puts off an order, it does not end the line.
           let v = leg.n[dir][k];
           const ps = src.pe[k], ok = !closed && src.off[k] > 0 && ps > 0, pd = Math.min(dst.seen[k] > 0.5 ? dst.pe[k] : Infinity, dst.dem[k] / (v + 1e-9));
-          const mg = ok ? (pd * (1 - duty) - ps - ohd) / ps : -1;
+          const mg = ok ? (pd * (1 - duty) - ps - ohd) / ps : -1; leg.mgv[dir][k] = ok ? pd * (1 - duty) - ps : -Infinity;   // (and what a ton of it clears, for choosing what to load when ships are short)
           // never more than half again what is on sale at the near end (as much of it as the ports can load), or what the money seen at the far end would buy at cost
           const vmax = ok ? 1.5 * Math.min(src.off[k] / hf, dst.dem[k] / (ps + ohd)) : 0;
-          if (v > 0) { v += FLOW_ADJ * clamp(mg, -1, 1) * (mg > 0 ? Math.max(v, vmax / 1.5 - v) : v); if (!ok || v < 1e-3) v = 0; }
+          if (v > 0) { v += FLOW_ADJ * clamp(mg, -1, 1) * (mg > 0 ? Math.max(v, vmax / 1.5 - v) : v); if (!ok || v < TRICKLE) v = 0; }
           else if (mg > 0.1 && Hfree > 0 && hold[k] <= 0) v = FLOW_ADJ * Math.min(1, mg) * vmax / 1.5;
           if (v > vmax) v = vmax;
           const line = v; leg.n[dir][k] = v; lines += v * hf; v = Math.max(0, v - 0.5 * hold[k]);
@@ -135,31 +135,69 @@ export function tradeBids(g) {
       if (closed || !(w1 > 0 || pxm > 0 || subbed)) { leg.wt = 0; leg.ask = 0; leg.load = 0; continue; }
       leg.wt = Math.min(WAIT, leg.wt + 1);
       const load = 2 * (leg.wt * w1 + pxm) / leg.pay, full = Math.floor(load / SHIP + 1e-9), part = load / SHIP - full;
-      const worth = leg.wt * gain + (leg.px[0] + leg.px[1]) * shipc, subs = subbed ? leg.wt * leg.sub / SHIP * C : 0;
+      const worth = leg.wt * gain + (leg.px[0] + leg.px[1]) * shipc, subs = subbed ? leg.subAcc : 0;   // (the subsidy is what the chest has really paid toward the next call)
+      { let lot = 0; for (let dir = 0; dir < 2; dir++) { const src = dir ? wb : wa, f = leg.f[dir]; for (const k of CARGO) lot += f[k] * src.pe[k] * hf; } leg.lot = leg.wt * lot; leg.wv = worth; leg.C = C; leg.subbed = subbed; }
       // every full shipload waiting wants a ship (each ton in it has been reckoned to pay its freight); what is left over wants one when it clears her cost by itself, with the subsidy if there is one
       const odd = (part > 1e-9 || (subbed && full < 1)) && C > 0 && (load > 0 ? worth * part * SHIP / load : 0) + subs >= C ? 1 : 0;
       leg.load = load; leg.ask = full + odd;
-      if (leg.ask > 0) slots.push({ leg, r: load > 0 ? worth * SHIP / (C * load) : 1 });
+      // each ship is ranked by what she herself would lift: a full ship by a shipload's worth, the odd one by the part load she would find (and the subsidy, if the chest pays one)
+      // A marine will not pay more for fuel than the rest of the run costs it: it is the only buyer of ship fuel in its ports, and bidding all a voyage earns would only hand its profit to the fuel plants.
+      leg.flim = run * leg.pay / (FUEL_PER_JUMP * leg.d);
+      // On a colony run the chest pays toward each call at a fixed rate, whatever fuel costs where the ship must take it on. Where it is dear the money simply takes longer to collect:
+      // the marine will pay for her fuel whatever the chest has so far put up beyond her keep and crew, and she sails when that buys it.
+      if (subbed && subs > SHIP * run * leg.pay) leg.flim = Math.max(leg.flim, (subs - SHIP * run * leg.pay) / (FUEL_PER_JUMP * leg.d * SHIP));
+      if (full > 0) slots.push({ leg, n: full, share: SHIP / load, r: worth * SHIP / (C * load) });
+      // A ship the chest has already paid for sails before any other business: the subsidy on a colony run buys a fifth of a ship each fortnight, and when a whole ship's fortnight is paid the colony is owed her call.
+      if (odd) slots.push({ leg, n: 1, share: load > 0 ? part * SHIP / load : 0, r: subs >= C ? Infinity : ((load > 0 ? worth * part * SHIP / load : 0) + subs) / C });
     }
     // the ships go where a ship earns most, and no further than the fuel in the run's tanks will take them
-    slots.sort((x, y) => y.r - x.r); let free = Nfree, asked = 0;
-    for (const leg of m.legs) { leg.ships = 0; leg.plan = 0; }
-    // (fuel is laid in for the runs the ships are meant for; a ship that finds no fuel on her run goes to the next best)
-    { let left = Nfree; for (const sl of slots) { const leg = sl.leg, n = Math.min(leg.ask, left); leg.plan = n; left -= n; asked += leg.ask; } }
-    for (const sl of slots) { const leg = sl.leg, n = Math.min(leg.ask, free, Math.floor(leg.tank / (FUEL_PER_JUMP * leg.d * SHIP) + 1e-9)); leg.ships = n; free -= n; }
+    slots.sort((x, y) => y.r - x.r); let asked = 0;
+    // No ship is sent that the purse cannot load: half the marine's money is for cargo, and a ship sails part full only if what she lifts still clears her cost (or the chest pays for her).
+    // Fuel is kept at the port where the ships take it on, for whichever run they sail: the ships are planned first as if every port had fuel, fuel is laid in for that plan,
+    // and a ship that finds none in her port this fortnight goes to the next best run.
+    const give = (fuel, key) => {
+      let free = Nfree, money = 0.5 * m.cash; const left = {};
+      for (const leg of m.legs) leg[key] = 0;
+      for (const sl of slots) {
+        const leg = sl.leg, fw = leg.fat, burn = FUEL_PER_JUMP * leg.d * SHIP; let cap = Math.min(sl.n, free);
+        if (left[fw] === undefined) left[fw] = m.dep[fw] || 0;
+        // (no ship is planned for a run whose port asks more for fuel than the run can bear, beyond what fuel the marine already has there)
+        if (fuel || W[fw].pe[FUL] > leg.flim) cap = Math.min(cap, Math.floor(left[fw] / burn + 1e-9));
+        const cost = sl.share * leg.lot; let n = 0;
+        while (n < cap) {
+          if (cost <= money) { money -= cost; n++; continue; }
+          if (leg.subbed || money / cost * sl.share * leg.wv >= leg.C) { money = 0; n++; }
+          break;
+        }
+        leg[key] += n; free -= n; left[fw] = Math.max(0, left[fw] - n * burn);
+      }
+      return free;
+    };
+    for (const sl of slots) asked += sl.n;
+    give(false, "plan"); const free = give(true, "ships");
     m.util += 0.2 * ((N > 0 ? (N - free) / N : 0) - m.util); m.wait = asked; m.best = best; m.ships = N; m.idle = free;   // how much of the fleet is at work
     // money for cargo: no more than half the marine's purse in one fortnight
     let need = 0;
     for (const leg of m.legs) {
       // the ships given to the run lift what is waiting, as far as they have room; what they leave waits on, and lines that have waited half a year for a ship wither
       { const got = leg.ships * SHIP, k = leg.load > 0 ? Math.min(1, got / leg.load) : 0, kc = leg.wt * k, lost = leg.wt >= WAIT && k < 1, short = leg.ask > leg.ships ? Math.max(0.8, (leg.ships + 1) / (leg.ask + 1)) : 1;
-        leg.hull = got; leg.wt *= 1 - k;
-        for (let dir = 0; dir < 2; dir++) { leg.w[dir] *= kc; leg.px[dir] *= k; const f = leg.f[dir], n = leg.n[dir]; for (const c of CARGO) { f[c] *= kc; if (lost) n[c] *= 0.9; else if (short < 1) n[c] *= short; } } }   // and a marine cannot run lines bigger than its ships carry
-      const fn = FUEL_PER_JUMP * leg.d * leg.hull; leg.ff = fn > 0 ? Math.min(1, leg.tank / fn) : 0;
+        leg.hull = got; leg.wt0 = leg.wt; leg.wt *= 1 - k; if (got > 0) leg.subAcc = 0;
+        // With room for everything, everything is lifted. Where the ships are too few, each way is loaded with what clears most a ton first: a marine short of ships does not fill them with its thinnest lines.
+        for (let dir = 0; dir < 2; dir++) {
+          const f = leg.f[dir], n = leg.n[dir]; leg.px[dir] *= k;
+          let room = got * leg.pay / 2 - leg.px[dir];
+          if (leg.wt0 * leg.w[dir] <= room) { for (const c of CARGO) f[c] *= leg.wt0; leg.w[dir] *= leg.wt0; }
+          else { const mg = leg.mgv[dir], hf = leg.hf; let w = 0; ORDER.sort((x, y) => mg[y] - mg[x]);
+            for (const c of ORDER) { const take = Math.max(0, Math.min(f[c] * leg.wt0 * hf, room)); room -= take; w += take; f[c] = hf > 0 ? take / hf : 0; } leg.w[dir] = w; }
+          for (const c of CARGO) { if (lost) n[c] *= 0.9; else if (short < 1) n[c] *= short; }   // and a marine cannot run lines bigger than its ships carry
+        } }
+      leg.ff = leg.hull > 0 ? 1 : 0;
       const wa = W[leg.a], wb = W[leg.b];
       for (let dir = 0; dir < 2; dir++) { const src = dir ? wb : wa, f = leg.f[dir]; for (const c of CARGO) need += f[c] * src.pe[c] * leg.ff * leg.hf; }
     }
+    { let sent = 0; for (const leg of m.legs) sent += leg.ships; if (sent > 0) m.cps += 0.1 * (need / sent - m.cps); }   // what it takes to load a ship, one with another
     const kk = need > 0.5 * m.cash ? 0.5 * m.cash / need : 1; let side = 0;
+    const fuelT = {}; for (const leg of m.legs) { const fs = Math.max(leg.ships, leg.plan); if (fs > 0) fuelT[leg.fat] = (fuelT[leg.fat] || 0) + FUEL_PER_JUMP * leg.d * SHIP * fs; }   // fuel for the next two fortnights of jumping, port by port
     for (const leg of m.legs) {
       const wa = W[leg.a], wb = W[leg.b];
       const pf = Math.min(leg.pu[0] ? wa.portFrac : LIGHTER, leg.pu[1] ? wb.portFrac : LIGHTER) * leg.ff * kk; leg.pfl = pf;
@@ -175,8 +213,9 @@ export function tradeBids(g) {
           if (money > 0) { src.bid[c] += money; src.want[c] += tons; }   // cargo is bought at the market: the marine lays down what the load cost last time and takes what that buys
         }
       }
-      // fuel for the next two fortnights of jumping, and port hands at both ends; a marine will not pay more for fuel than the rest of the run costs it, nor more to have a ton handled than to carry it
-      const fs = Math.max(leg.ships, leg.plan), fn = FUEL_PER_JUMP * leg.d * SHIP * (fs > 0 ? fs : leg.ask > 0 ? 0.55 : 0), fw = W[leg.fat]; leg.flim = leg.run * leg.pay / (FUEL_PER_JUMP * leg.d); leg.fbid = Math.max(0, 2 * fn - leg.tank) * Math.min(fw.pe[FUL], leg.flim); side += leg.fbid;
+      // fuel, and port hands at both ends; a marine will not pay more for fuel than the run can bear, nor more to have a ton handled than to carry it
+      { const fn = FUEL_PER_JUMP * leg.d * SHIP * Math.max(leg.ships, leg.plan), fw = W[leg.fat], T = fuelT[leg.fat] || 0;
+        leg.fbid = T > 0 ? Math.max(0, 2 * T - (m.dep[leg.fat] || 0)) * (fn / T) * Math.min(fw.pe[FUL], leg.flim) : 0; side += leg.fbid; }
       const tons = leg.w[0] + leg.w[1] + leg.px[0] + leg.px[1];
       // The port charges every ship what the handling costs it. A line takes it only where that is less than working the cargo with its own boats would cost.
       for (let e = 0; e < 2; e++) { const pw = e ? wb : wa, use = tons > 0 && pw.pe[PRT] <= leg.run * BOATS; leg.pn[e] = tons; leg.pu[e] = use ? 1 : 0; pw.pcall += tons;
@@ -204,8 +243,8 @@ export function tradeBids(g) {
         m.fund -= tot;
       }
     }
-    // crews, of the merchant ships and the warships both, are hired at the capital
-    crew.Ld = CREW_PER_TON * m.H + (hw.navyCrew || 0); crew.avp = 4 * hw.wbar;
+    // crews, of the merchant ships and the warships both, are hired at the capital. Merchant ships lying idle are laid up without crews.
+    m.crew = CREW_PER_TON * m.H * m.util; crew.Ld = m.crew + (hw.navyCrew || 0); crew.avp = 4 * hw.wbar;
   }
 }
 
@@ -235,25 +274,27 @@ export function tradeSettle(g) {
           if (b[c] > 0 && src.tr[c]) { const pay = b[c], t = pay / src.p[c]; spent += pay; cargo[c] = t; src.exp[c] += t; }
         }
       }
-      const fw = W[leg.fat]; if (leg.fbid > 0 && fw.tr[FUL]) { const pay = leg.fbid; leg.tank += pay / fw.p[FUL]; spent += pay; }
-      leg.tank = Math.max(0, leg.tank - FUEL_PER_JUMP * leg.d * leg.hull * leg.ff);
+      const fw = W[leg.fat]; if (leg.fbid > 0 && fw.tr[FUL]) { const pay = leg.fbid; m.dep[leg.fat] = (m.dep[leg.fat] || 0) + pay / fw.p[FUL]; spent += pay; }
+      if (leg.hull > 0) m.dep[leg.fat] = Math.max(0, (m.dep[leg.fat] || 0) - FUEL_PER_JUMP * leg.d * leg.hull);
       for (let e = 0; e < 2; e++) { const pw = e ? wb : wa; if (leg.pb[e] > 0 && pw.ph > 0) { const pay = leg.pb[e] * pw.ph, pf = pw.f[PORT]; spent += pay; pf.cash += pay; pf.rev += pay; } }
       leg.vol += 0.1 * (tons - leg.vol); tonsAll += tons;
     }
     m.cash += got - spent; if (m.cash < 0) { g.neg -= m.cash; m.cash = 0; }
     m.tons += 0.1 * (tonsAll - m.tons);
     // the books: what the fleet really earns on what it would cost to replace
-    const wages = (crew.paid || 0) * (crew.Ld > 0 ? Math.min(1, CREW_PER_TON * m.H / crew.Ld) : 1), val = m.H * (m.pH || 0);   // the merchant crews' share of the pay: the navy's is the chest's to bear
+    const wages = (crew.paid || 0) * (crew.Ld > 0 ? Math.min(1, (m.crew || 0) / crew.Ld) : 1), val = m.H * (m.pH || 0);   // the merchant crews' share of the pay: the navy's is the chest's to bear
     m.prof = got - spent - wages + (m.fare || 0) + (m.subs || 0); m.fare = 0; m.subs = 0;   // what the ships earned: by trade, by passage, and by what the chest pays for the ships it takes for expeditions and colony runs
     if (val > 0) m.rr += 0.05 * (clamp(m.prof * TPY / val - 1 / SHIP_LIFE, -1, 1) - m.rr);
     m.out += 0.1 * (spent + wages - m.out);
     // ships wear out one at a time
     m.wear += m.H * DT / SHIP_LIFE; while (m.wear >= SHIP && m.H >= SHIP) { m.wear -= SHIP; m.bv -= m.bv * SHIP / m.H; m.H -= SHIP; } if (m.H < SHIP) { m.H = 0; m.bv = 0; }
     m.charter = 0;
-    // spare money: first toward replacing and enlarging a fleet that pays, the rest to the empire's chest
+    // A fleet that pays is kept up before anything else: what its ships wear out in a fortnight is put by for their replacement (never more than a tenth of the money in hand; ships lying idle are not replaced).
+    if (m.H > 0 && m.rr > -RHO) { const put = Math.min(0.1 * m.cash, val * (DT / SHIP_LIFE) * Math.min(1, 1 + m.rr / RHO) * Math.min(1, m.util)); m.fund += put; m.cash -= put; }
+    // spare money: toward enlarging a fleet that pays, the rest to the empire's chest
     let spare = m.cash - purse(m);
     if (spare > 0) {
-      if (m.H > 0 && m.rr > -RHO) { const put = Math.min(spare, val * (DT / SHIP_LIFE) * Math.min(1, 1 + m.rr / RHO) * Math.min(1, m.util) /* ships lying idle are not replaced */ + (m.util > 0.8 && m.rr > RHO ? BUILD * DT * val * Math.min(1, (m.rr - RHO) / RHO) : 0)); m.fund += put; m.cash -= put; spare -= put; }
+      if (m.H > 0 && m.util > 0.8 && m.rr > RHO) { const put = Math.min(spare, BUILD * DT * val * Math.min(1, (m.rr - RHO) / RHO)); m.fund += put; m.cash -= put; spare -= put; }
       m.cash -= spare; chest.cash += spare;
     }
     // what the empire sees when it thinks of putting more of its chest into merchant ships

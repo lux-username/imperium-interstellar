@@ -60,6 +60,12 @@ export const SECT = [
   { id: "CREW", name: "Ship crews", out: null, prod: 0, inp: {}, kit: [0, 0] },
 ];
 export const NS = SECT.length;
+// How big the worlds of this quadrant are beside the ones the rules were first written for: what a planet yields, and with it how many it feeds, how big its works grow
+// and how much its empire can build, all shrink together. Ships do not shrink, so a smaller economy is one with fewer of them.
+export const WORLD = 0.001;
+SECT.forEach(s => { if (s.scale) s.scale = Math.max(1, s.scale * WORLD); });
+export const SMALL = Math.max(1, 100 * WORLD);   // a works is never reckoned less efficient than one of this many hands
+export const TRICKLE = 1e-3 * WORLD;              // tons a fortnight below which a trade line is dropped
 export const si = {}; SECT.forEach((s, i) => (si[s.id] = i));
 SECT.forEach(s => { s.o = s.out ? gi[s.out] : -1; s.ins = Object.entries(s.inp).map(([k, v]) => [gi[k], v]); });
 export const SCALE_EXP = 0.15;
@@ -114,8 +120,9 @@ export const BERTH = 0.5;          // hold tons per migrant
 export const HOUSE_SEED = 0.002;   // share of the chest that will back a first ship where an empire has none
 
 // ---------- states ----------
-export const COLONY_MIN = 20000;   // smallest expedition
-export const COLONY_MAX = 200000;  // largest expedition
+export const SITE_SHY = 60;        // years before anyone plants again a world where a settlement died (invented)
+export const COLONY_MIN = 200;    // smallest expedition
+export const COLONY_MAX = 2000;  // largest expedition
 export const COLONY_HOLD = 0.3;    // share of a crowded state's spending put by for the next expedition
 export const SUBSIDY_YEARS = 50;   // the mother state pays for a ship on the colony run this long (Lukas)
 export const SUBSIDY_HULL = 20000; // hull tons the subsidy pays for on the colony run: a ship is sent whenever it has paid for a voyage
@@ -124,9 +131,9 @@ export const FOREIGN_DUTY = 2;     // foreign ships pay this many times the toll
 export const DEFENCE = 0.1;        // share of an empire's spending that goes to warships in peace to begin with; each then moves its own between a tenth of this and the war share
 export const DEFENCE_WAR = 0.5;    // and in war
 export const DEFENCE_PEACE = 0.25;  // the most it spends in an arms race while there is peace (invented)
-export const WARSHIP = 1.2e9;       // yard work in a capital ship, in tons of merchant ship (invented: a four-million-ton ship, each ton of it taking 300 times the work of a ton of freighter)
-export const WARSHIP_CREW = 2e5;    // hands aboard a capital ship and in her train (invented)
-export const WARSHIP_ARMS = 2e5;    // tons of arms and stores a capital ship uses a year in peace (ten times that fighting) (invented)
+export const WARSHIP = 3e6;         // yard work in a capital ship, in tons of merchant ship: thirty merchant ships (invented: a ten-thousand-ton ship, each ton of it taking 300 times the work of a ton of freighter)
+export const WARSHIP_CREW = 5e2;    // hands aboard a capital ship and in her train (invented)
+export const WARSHIP_ARMS = 5e2;    // tons of arms and stores a capital ship uses a year in peace (ten times that fighting) (invented)
 export const CORVETTE = 10;         // corvettes to a capital ship, in yard work, crew and stores (invented)
 export const LINE = 20;             // corvettes a capital ship is a match for in battle: twice what she cost, which is why battle fleets are built of capital ships (invented)
 export const STATION = 4;           // corvettes it takes to close a port: with fewer a blockade bites more slowly, with none not at all (invented)

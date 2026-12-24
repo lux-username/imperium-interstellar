@@ -88,10 +88,10 @@ function livelihood(f, a) {
 function modeColour(f, a, ctxv) {
   switch (S.mode) {
     case "flags": return POL[f.pol[a] % POL.length];
-    case "people": return ramp((Math.log10(Math.max(1e3, val(f, a, "pop"))) - 3) / 7.5);
+    case "people": return ramp((Math.log10(Math.max(100, val(f, a, "pop"))) - 2) / 5.5);
     case "living": return ramp(val(f, a, "qol"));
     case "wages": return ramp(Math.log(Math.max(1e-9, val(f, a, "wage")) / ctxv.wlo) / Math.log(ctxv.whi / ctxv.wlo + 1e-9));
-    case "trade": return ramp((Math.log10(Math.max(1e3, val(f, a, "tons"))) - 3) / 6.5);
+    case "trade": return ramp((Math.log10(Math.max(1e3, val(f, a, "tons"))) - 3) / 4.5);
     case "moves": { const net = val(f, a, "came") - val(f, a, "went"), p = Math.max(1, val(f, a, "pop")); return diverge(clamp(net / p / 0.02, -1, 1)); }
     case "work": return livelihood(f, a).col;
     case "price": { const p = f.p[a * G + S.good]; return p > 0 && ctxv.pmed > 0 ? diverge(-clamp(Math.log(p / ctxv.pmed) / Math.log(4), -1, 1)) : null; }
@@ -112,7 +112,7 @@ function drawMap(f) {
   x.stroke();
   // lanes: who trades with whom, by tons a year; passengers in a paler line
   x.lineCap = "round";
-  for (const [a, b, tons, pax] of f.routes) { if (tons < 1e3 && pax < 100) continue; const wd = tons >= 1e3 ? clamp((Math.log10(tons) - 3) * 0.9, 0.6, 7) : 0.6; x.strokeStyle = S.mode === "moves" ? `rgba(159,220,200,${pax > 100 ? 0.55 : 0.08})` : `rgba(224,163,58,${S.mode === "trade" ? 0.6 : 0.28})`; x.lineWidth = S.mode === "moves" ? clamp(Math.log10(Math.max(10, pax)) - 1.5, 0.5, 6) : wd; x.beginPath(); x.moveTo(...pos[a]); x.lineTo(...pos[b]); x.stroke(); }
+  for (const [a, b, tons, pax] of f.routes) { if (tons < 1e3 && pax < 100) continue; const wd = tons >= 1e3 ? clamp((Math.log10(tons) - 3) * 1.4, 0.6, 7) : 0.6; x.strokeStyle = S.mode === "moves" ? `rgba(159,220,200,${pax > 100 ? 0.55 : 0.08})` : `rgba(224,163,58,${S.mode === "trade" ? 0.6 : 0.28})`; x.lineWidth = S.mode === "moves" ? clamp(Math.log10(Math.max(10, pax)) - 1.5, 0.5, 6) : wd; x.beginPath(); x.moveTo(...pos[a]); x.lineTo(...pos[b]); x.stroke(); }
   // mother-and-daughter ties under one flag
   if (S.mode === "flags") { x.setLineDash([2, 4]); x.lineWidth = 1; for (let a = 0; a < g.worlds.length; a++) if (on(f, a) && f.mother[a] >= 0 && on(f, f.mother[a])) { x.strokeStyle = POL[f.pol[a] % POL.length] + "88"; x.beginPath(); x.moveTo(...pos[a]); x.lineTo(...pos[f.mother[a]]); x.stroke(); } x.setLineDash([]); }
   x.textAlign = "center"; x.textBaseline = "top";
@@ -122,7 +122,7 @@ function drawMap(f) {
       x.beginPath(); x.arc(px, py, S.mode === "planet" ? 2 + w.size * 0.45 : 2.2, 0, 7); x.strokeStyle = S.mode === "planet" ? CLIM_COL[w.cl] : "#4a556b"; x.lineWidth = 1.2; x.stroke();
       if (S.mode === "planet" && w.nat.land > 1e9) { x.fillStyle = CLIM_COL[0] + "55"; x.fill(); }
     } else {
-      const pop = val(f, a, "pop"), r = clamp(2.5 + 1.45 * (Math.log10(Math.max(1e3, pop)) - 3), 2.5, R * 0.62), col = modeColour(f, a, cv);
+      const pop = val(f, a, "pop"), r = clamp(2.5 + 2 * (Math.log10(Math.max(100, pop)) - 2), 2.5, R * 0.62), col = modeColour(f, a, cv);
       x.beginPath(); x.arc(px, py, r, 0, 7); if (col) { x.fillStyle = col; x.fill(); } else { x.strokeStyle = "#6b7385"; x.lineWidth = 1.2; x.stroke(); }
       if (S.mode !== "flags") { x.strokeStyle = POL[f.pol[a] % POL.length]; x.lineWidth = 1.5; x.beginPath(); x.arc(px, py, r + 2, 0, 7); x.stroke(); }
       const fl = f.flag[a];
@@ -139,10 +139,10 @@ function legend(f, cv) {
   const dot = (c, t) => `<span><i style="background:${c}"></i>${esc(t)}</span>`, bar = (css, lo, hi) => `<span>${esc(lo)}<span class="ramp" style="background:${css}"></span>${esc(hi)}</span>`;
   let h = "";
   if (S.mode === "flags") h = g.pols.map((p, i) => f.pols[i] && f.pols[i].worlds > 0 ? dot(POL[i % POL.length], p.name) : "").join("") + `<span>Dotted line: mother world. Brass line: trade.</span>`;
-  else if (S.mode === "people") h = bar(rampCss, "a thousand", "30 billion");
+  else if (S.mode === "people") h = bar(rampCss, "a hundred", "30 million");
   else if (S.mode === "living") h = bar(rampCss, "needs unmet", "every comfort");
   else if (S.mode === "wages") h = bar(rampCss, fmt(cv.wlo) + " a fortnight", fmt(cv.whi));
-  else if (S.mode === "trade") h = bar(rampCss, "1 k tons a year", "3 bn") + `<span>Lane width: tons carried</span>`;
+  else if (S.mode === "trade") h = bar(rampCss, "1 k tons a year", "30 M") + `<span>Lane width: tons carried</span>`;
   else if (S.mode === "moves") h = bar(divCss, "2% leaving a year", "2% arriving") + `<span>Pale lanes: passengers</span>`;
   else if (S.mode === "work") h = [...GROUPS, PLOTS].map(gr => dot(gr.col, gr.name)).join("");
   else if (S.mode === "price") h = bar(divCss, "4× dearer than the middle world", "4× cheaper") + `<span>Middle price ${fmt(cv.pmed)} a ton. Hollow: not traded there.</span>`;

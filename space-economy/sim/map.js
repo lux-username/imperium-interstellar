@@ -1,5 +1,5 @@
 // The map: worlds rolled with the book's dice (size, atmosphere, water), and what each planet can yield.
-import { LS_NEED } from "./data.js";
+import { LS_NEED, WORLD } from "./data.js";
 
 const SYL_A = ["a", "e", "i", "o", "u", "ae", "ia", "ou", "y"], SYL_C = ["b", "c", "d", "f", "g", "h", "k", "l", "m", "n", "p", "r", "s", "t", "v", "z", "th", "sh", "dr", "kr", "st", "nd", "ll", "rn", "x"];
 function name(r) {
@@ -24,7 +24,7 @@ export function yields(w, r) {
   const fert = (1 - h / 10) * Math.min(1, h / 5) / 0.3;                 // dry land that is watered; 1 for a size 8, water 7 world
   const bio = cl === 0 ? 1 : cl === 1 ? 0.25 : 0;
   const nat = {
-    land: 5e9 * k * fert * bio,                                          // feeds 10 billion on a size 8, water 7 garden
+    land: 5e9 * k * fert * bio,                                          // feeds 10 billion on a size 8, water 7 garden, before WORLD shrinks it
     water: 4e12 * k * (h + (w.size > 0 ? 0.02 : 0.005)) / 7,
     ore: w.size > 0 ? 5e11 * k * r.logu(0.2, 3) : 4e9 * r.logu(0.2, 3),
     rare: r() < 0.45 ? r.logu(1e6, 1e8) : 0,
@@ -34,6 +34,7 @@ export function yields(w, r) {
     spice: bio > 0 && r() < 0.4 ? r.logu(3e6, 1e8) * bio : 0,
   };
   nat.fibre = nat.land * 0.6;
+  for (const k in nat) nat[k] *= WORLD;   // (the figures above are for worlds of the size the rules were first written for)
   return nat;
 }
 

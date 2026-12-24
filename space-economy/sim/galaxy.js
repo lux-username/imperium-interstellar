@@ -1,5 +1,5 @@
 // The whole quadrant: scenario, one fortnight's step, and the yearly record the page plays back.
-import { G, NS, GOODS, SECT, gi, si, TPY, DT, PART, SHIP_LIFE, FUEL_PER_JUMP, PAYLOAD, WARSHIP } from "./data.js";
+import { G, NS, GOODS, SECT, gi, si, TPY, DT, PART, SHIP_LIFE, FUEL_PER_JUMP, PAYLOAD, WARSHIP , WORLD} from "./data.js";
 import { rng } from "./rng.js";
 import { makeMap, yields, climate } from "./map.js";
 import { LS_NEED } from "./data.js";
@@ -12,15 +12,15 @@ const PORT = si.PORT;
 // Scenarios differ only in where things start. The rules are the same in all of them.
 export const SCENARIOS = [
   { id: "throne", name: "The crowded throne", blurb: "One old garden world, half again as crowded as its land can feed, alone in an empty quadrant.",
-    cores: [{ at: [0.5, 0.5], crowd: 1.5, hull: 5e6 }] },
+    cores: [{ at: [0.5, 0.5], crowd: 1.5, hull: 2e5 }] },
   { id: "crowns", name: "Three crowns", blurb: "Three rival home worlds, each with its own flag and fleet, and empty stars between them.",
-    cores: [{ at: [0.22, 0.25], crowd: 1.3, hull: 4e6 }, { at: [0.78, 0.35], crowd: 1.2, hull: 4e6 }, { at: [0.45, 0.82], crowd: 1.4, hull: 4e6 }] },
-  { id: "twins", name: "Twin worlds", blurb: "Two modest garden worlds a short jump apart under one flag for as long as the flag can hold them, neither crowded yet. A slow frontier.",
-    cores: [{ at: [0.42, 0.5], crowd: 0.5, hull: 2e6 }, { at: [0.58, 0.5], crowd: 0.4, hull: 2e6, same: 0, size: 6 }] },
+    cores: [{ at: [0.22, 0.25], crowd: 1.3, hull: 2e5 }, { at: [0.78, 0.35], crowd: 1.2, hull: 2e5 }, { at: [0.45, 0.82], crowd: 1.4, hull: 2e5 }] },
+  { id: "twins", name: "Twin worlds", blurb: "Two garden worlds a short jump apart, both nearly full, under one flag for as long as the flag can hold them.",
+    cores: [{ at: [0.42, 0.5], crowd: 1.0, hull: 2e5 }, { at: [0.58, 0.5], crowd: 0.9, hull: 1e5, same: 0, size: 6 }] },
   { id: "rim", name: "Rim and hub", blurb: "A rich hub in one corner and a poorer rival across the quadrant, with everything worth having in between.",
-    cores: [{ at: [0.15, 0.15], crowd: 1.5, hull: 6e6 }, { at: [0.85, 0.85], crowd: 0.8, hull: 2e6, size: 7 }] },
+    cores: [{ at: [0.15, 0.15], crowd: 1.5, hull: 2e5 }, { at: [0.85, 0.85], crowd: 0.8, hull: 1e5, size: 7 }] },
   { id: "marches", name: "The marches", blurb: "Two crowded rival crowns a few jumps apart in the middle of the quadrant. Every colony either plants is on the other's doorstep.",
-    cores: [{ at: [0.36, 0.42], crowd: 1.4, hull: 4e6 }, { at: [0.64, 0.58], crowd: 1.4, hull: 4e6 }] },
+    cores: [{ at: [0.36, 0.42], crowd: 1.4, hull: 2e5 }, { at: [0.64, 0.58], crowd: 1.4, hull: 2e5 }] },
 ];
 export const MONEY_PER_HEAD = 2000;    // the size of a Credit: money in the starting worlds per person
 export const FEED = 0.5;               // tons of farm produce a person takes a year, needs and table together, when counting what land feeds
@@ -32,8 +32,8 @@ function makeCore(g, c, taken) {
   // the scenario decides what the home world is like; the dice decide the rest of the map
   w.size = c.size || 8; w.atm = 6; w.hyd = 7; w.gas = true; w.cl = climate(w.atm); w.lsNeed = LS_NEED[w.cl];
   w.nat = yields(w, g.rng); const k = (w.size / 8) ** 2;
-  w.nat.rare = Math.max(w.nat.rare, 1e8 * k); w.nat.rad = Math.max(w.nat.rad, 1e6 * k); w.nat.cry = Math.max(w.nat.cry, 5e6 * k); w.nat.spice = Math.max(w.nat.spice, 5e7 * k);
-  w.nat.ore = Math.max(w.nat.ore, 5e11 * k); w.nat.pet = Math.max(w.nat.pet, 2e10 * k);
+  w.nat.rare = Math.max(w.nat.rare, 1e8 * k * WORLD); w.nat.rad = Math.max(w.nat.rad, 1e6 * k * WORLD); w.nat.cry = Math.max(w.nat.cry, 5e6 * k * WORLD); w.nat.spice = Math.max(w.nat.spice, 5e7 * k * WORLD);
+  w.nat.ore = Math.max(w.nat.ore, 5e11 * k * WORLD); w.nat.pet = Math.max(w.nat.pet, 2e10 * k * WORLD);
   w.mother = -1; w.core = true;
   if (c.same !== undefined) w.pol = g.pols[c.same].i; else newPolity(g, w);
   settle(g, w);
@@ -59,7 +59,7 @@ export function newGalaxy(scenarioId, seed, opts = {}) {
   linkWorlds(g);
   // a quarter-year of ordinary business so the home markets have prices and custom behind them, then each home world's first daughter colony
   for (let i = 0; i < 6; i++) step(g);
-  for (const a of g.open.slice()) if (g.worlds[a].core) firstDaughter(g, g.worlds[a], scn.daughter || 200000);
+  for (const a of g.open.slice()) if (g.worlds[a].core) firstDaughter(g, g.worlds[a], scn.daughter || 2000);
   g.t = 0; g.events.length = 0; g.hist.length = 0; g.money0 = money(g); snapshot(g);
   return g;
 }
@@ -82,7 +82,7 @@ export function step(g) {
 }
 
 // port class is a label read off the tonnage a port really works, not a thing rolled
-export function portClass(tonsPerYear) { return tonsPerYear >= 1e8 ? "A" : tonsPerYear >= 1e7 ? "B" : tonsPerYear >= 1e6 ? "C" : tonsPerYear >= 1e5 ? "D" : tonsPerYear >= 1e4 ? "E" : "X"; }
+export function portClass(tonsPerYear) { const t = tonsPerYear / WORLD; return t >= 1e8 ? "A" : t >= 1e7 ? "B" : t >= 1e6 ? "C" : t >= 1e5 ? "D" : t >= 1e4 ? "E" : "X"; }
 
 export const FRAME_FIELDS = ["pop", "qol", "wage", "idle", "tons", "money", "came", "went", "hull", "need", "comf", "taxes", "plots"];
 export function snapshot(g) {

@@ -1,7 +1,7 @@
 // One world's economy for one fortnight: work, wages, bids, the market, production, payouts, people.
 // Money only ever moves between holders; nothing is created or destroyed here.
 import { G, gi, SECT, NS, si, TPY, DT, SCALE_EXP, DEPREC, PART, NEED, COMFORT, LUXURY, SPEND, OWN_SHARE, SAVE, RHO, SUBS_LAND, TAX,
-  STATE_SPEND, GROW_MAX, LEAVE_NEED, LEAVE_COMF, DIE_BASE, QUIT, WAGE_ADJ, LAYOFF, HIRE, EXPECT, PANTRY, WORK_CAP, RELEASE, STOCK_TICKS, PLANT_SPREAD, BUILD, BIRTH_COMF, SHIFT } from "./data.js";
+  STATE_SPEND, GROW_MAX, LEAVE_NEED, LEAVE_COMF, DIE_BASE, QUIT, WAGE_ADJ, LAYOFF, HIRE, EXPECT, PANTRY, WORK_CAP, RELEASE, STOCK_TICKS, PLANT_SPREAD, BUILD, BIRTH_COMF, SHIFT , SMALL} from "./data.js";
 
 const FOOD = gi.FOOD, WAT = gi.WAT, LS = gi.LS, MAC = gi.MAC, HVY = gi.HVY, SVC = gi.SVC, PRT = gi.PRT, BAS = gi.BAS, ARM = gi.ARM;
 const CREW = si.CREW, PORT = si.PORT, YARD = si.YARD, FARM = si.FARM;
@@ -53,7 +53,7 @@ export function plan(w) {
     const sec = SECT[s], f = w.f[s]; let cin = 0;
     // materials are reckoned at what the firm paid for those it holds, and at the price it has come to expect for what it must still buy
     for (const [g, a] of sec.ins) cin += a * (f.inp[g] > 0 && f.pc[g] > 0 ? f.pc[g] : pe[g]);
-    const va = (w.seen[sec.o] > 0.5 ? Math.min(pe[sec.o], w.pe[sec.o]) : pe[sec.o]) - cin, eff   /* a line plans on the lower of what its good usually fetches and what it fetches now */ = sec.scale ? Math.min(1, (Math.max(f.L, 100) / sec.scale) ** SCALE_EXP) : 1;
+    const va = (w.seen[sec.o] > 0.5 ? Math.min(pe[sec.o], w.pe[sec.o]) : pe[sec.o]) - cin, eff   /* a line plans on the lower of what its good usually fetches and what it fetches now */ = sec.scale ? Math.min(1, (Math.max(f.L, SMALL) / sec.scale) ** SCALE_EXP) : 1;
     const y = sec.prod * eff * DT, kitP = sec.kit[0] * pe[MAC] + sec.kit[1] * pe[HVY], wref = f.L > 0 ? f.wage : w.wbar;
     f.y = y; f.va = va; f.cin = cin; let mp;
     if (sec.nat) {
@@ -112,13 +112,20 @@ export function labour(w) {
   // posted pay: up when places stay empty, down when hands stand idle
   let Ltot = 0; for (let s = 0; s < NS; s++) Ltot += F[s].L;
   const idle = Math.max(0, pool.N * PART * (1 - w.plotShare)), u = idle / (Ltot + idle + 1e-9);
+  const queue = Math.max(0, pool.N * PART * w.plotShare);   // peasants on plots, who would take a place that pays more than the plot
   for (let s = 0; s < NS; s++) {
     const f = F[s]; if (f.L <= 0 && f.Ld <= 0) continue;
     if (f.V > 1e-9 * (f.Ld + 1)) {
       if (f.wage < f.avp) f.wage = Math.min(f.avp, f.wage * Math.pow(f.avp / f.wage, WAGE_ADJ * Math.min(1, f.V / HIRE / Math.max(f.Ld, 1e-9))));   // it closes up to a tenth of the gap to what a hand earns, so the work that is worth most bids most
       if (f.wage < plotVal && w.plotShare > 0.5 && f.avp > plotVal) f.wage = Math.min(f.avp, 1.05 * plotVal);   // where most can live off the land, a line that wants hands offers what a plot is worth, if it can earn it
     }
-    else if (u > 0) f.wage *= 1 - WAGE_ADJ * Math.min(1, u);
+    else if (u > 0 || (queue > 0 && f.wage > 1.05 * plotVal)) {
+      // Every place filled and more wanting work than there were places: the line posts less. The unemployed push pay down wherever they are; peasants with a plot
+      // push it down only as far as a plot is worth, since for less they stay on the land.
+      const uq = f.wage > 1.05 * plotVal ? (idle + queue) / (Ltot + idle + queue + 1e-9) : u, was = f.wage;
+      f.wage *= 1 - WAGE_ADJ * Math.min(1, uq);
+      if (u <= 0 && f.wage < 1.05 * plotVal) f.wage = Math.min(was, 1.05 * plotVal);
+    }
     else if (f.avp < f.wage) f.wage *= 1 - WAGE_ADJ * (1 - Math.max(0, f.avp) / f.wage);   // a line that cannot earn what it posts, posts less
     // wages
     const pay = Math.min(f.acct.cash, f.wage * f.L), tax = pay * TAX;
@@ -359,7 +366,7 @@ export function seedEconomy(w, pop, moneyPerHead, extra) {
   const kOf = s => 1 / share(1 + zOf((DEPREC + RHO) * DT * kitP[s]));
   pe.fill(1); let lux = workers * 0.3, profit = 0, tax = 0, hydShare = 0;
   for (let s = 0; s < NS; s++) L[s] = s === si.SERV ? workers * 0.5 : skip(s) ? 0 : workers * 0.01;
-  const eff = s => (SECT[s].scale ? Math.min(1, (Math.max(L[s], 100) / SECT[s].scale) ** SCALE_EXP) : 1);
+  const eff = s => (SECT[s].scale ? Math.min(1, (Math.max(L[s], SMALL) / SECT[s].scale) ** SCALE_EXP) : 1);
   for (let it = 0; it < 300; it++) {
     // prices: materials + labour + the charge on plant; on land and deposits, the cost of the last ton
     for (let s = 0; s < NS; s++) {

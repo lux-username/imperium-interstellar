@@ -22,13 +22,13 @@ for (const { id, name } of SCENARIOS) {
   const g = newGalaxy(id, 1), m0 = money(g), homes = g.open.filter(a => g.worlds[a].core), pop0 = homes.map(a => g.worlds[a].pop); let bad = "", worst = 0;
   for (let t = 0; t < YEARS * TPY; t++) { step(g); if (!bad) bad = sound(g); if (t % 13 === 0) worst = Math.max(worst, Math.abs(money(g) - m0) / m0); }
   const W = g.open.map(a => g.worlds[a]), kinds = {}; for (const e of g.events) kinds[e.kind] = (kinds[e.kind] || 0) + 1;
-  const grown = W.filter(w => !w.core && w.pop > 1e6).length;
+  const grown = W.filter(w => !w.core && w.pop > 1e4).length;
   ok(worst < 1e-9, `money is neither made nor lost (largest drift ${worst.toExponential(1)} of the stock)`);
   ok(!bad, `no holder goes negative and no number breaks${bad ? " (first: " + bad + ")" : ""}`);
   ok(g.neg < 1e-9 * m0, `nobody spent what they had not got (overdrafts written off: ${g.neg.toExponential(1)} credits of ${m0.toExponential(1)})`);
   ok(homes.every((a, i) => g.worlds[a].on && g.worlds[a].pop > 0.3 * pop0[i] && g.worlds[a].pop < 10 * pop0[i]), "every home world is still a going concern");
-  ok(grown >= 1, `at least one colony has grown past a million (${grown} have)`);
-  ok(g.pols.reduce((s, p) => s + (p.mer.tons || 0), 0) * TPY > 1e6, "ships are carrying cargo");
+  ok(grown >= 1, `at least one colony has grown past ten thousand (${grown} have)`);
+  ok(g.pols.reduce((s, p) => s + (p.mer.tons || 0), 0) * TPY > 1e4, "ships are carrying cargo");
   ok(g.hist.length === YEARS + 1, "one frame a year is on record");
   console.log(`      ${W.length} settled worlds; ${Object.entries(kinds).map(([k, v]) => `${v} ${k}`).join(", ")}`);
 }
