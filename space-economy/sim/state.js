@@ -186,6 +186,7 @@ export function stateSettle(g) {
   }
 }
 
+const LSG = gi.LS;
 // ---------- colonies ----------
 function kitFor(g, cw, mw, n) {
   // workplaces by line for n settlers, and the goods that makes
@@ -248,6 +249,12 @@ function worth(g, mw, cw, s, nat, hands = Infinity) {
   // worth nothing unless the good is dear enough there to pay for making it and carrying it back
   const net = mk.pe[s.o] - 2 * haul; TOLD = net; return net > 0 ? Math.min(cap * net, 0.2 * mk.dem[s.o] * TPY * net / mk.pe[s.o]) : 0;
 }
+// what a ton of air costs on this empire's worlds that must make it, one with another (the capital's price where it has none)
+function airPrice(g, pol) {
+  const p = g.pols[pol]; if (p.airp && p.airp.t === g.t) return p.airp.v;
+  let sum = 0, n = 0; for (const a of g.open) { const w = g.worlds[a]; if (w.pol === pol && w.lsNeed > 0 && w.seen[LSG] > 0.5 && w.pe[LSG] > 0) { sum += w.pe[LSG]; n++; } }
+  const hw = g.worlds[p.cap], v = n ? sum / n : hw.pe[LSG] > 0 ? hw.pe[LSG] : 0; p.airp = { t: g.t, v }; return v;
+}
 // what a ton of the staple was reckoned to bring the works that digs it, at the last site weighed: the expedition sails believing that
 let TOLD = 0;
 function told(g, mw, cw, id) { const s = SECT[si[id]]; TOLD = 0; if (s.nat) worth(g, mw, cw, s, s.nat); return TOLD > 0 ? TOLD : 0; }
@@ -270,11 +277,13 @@ function pickTarget(g, w) {
     for (const [id, nat] of (own ? SCARCE : STAPLES)) if (!own || unworked(c, id, nat)) v += worth(g, w, c, SECT[si[id]], nat);
     if (v <= 0) continue;
     // A settlement that must make its air lives by the ship the chest promises it. No empire plants one unless the one staple its people are sent to work would,
-    // with the hands a first settlement can spare for it, send home in a year more than that ship costs and those hands would earn at the capital.
+    // with the hands a first settlement can spare for it, send home in a year more than that ship costs and those hands' keep: what they would earn at the capital,
+    // or what air for a hand and those who live by him would cost on that world, whichever is more. What air costs where it must be made the empire knows from
+    // the worlds it has that make it (and where it has none yet, it has only the capital's price to go by).
     if (!own && c.lsNeed > 0) {
       const hw = W[g.pols[w.pol].cap], hands = 0.5 * COLONY_MAX * PART; let top = 0;
       for (const [id, nat] of STAPLES) top = Math.max(top, worth(g, w, c, SECT[si[id]], nat, hands));
-      if (top < SUBSIDY_HULL * shipCost(g, g.pols[w.pol], rt.d, hw) * TPY + hands * hw.wbar * TPY) continue;
+      if (top < SUBSIDY_HULL * shipCost(g, g.pols[w.pol], rt.d, hw) * TPY + hands * Math.max(hw.wbar, c.lsNeed / PART * airPrice(g, w.pol)) * TPY) continue;
     }
     v *= (0.5 + g.rng()) / (d * (1 + 3 * (c.failed || 0)));   // a world where settlements have already died is worth less
     // and no expedition is planned that the ships there are could not carry
