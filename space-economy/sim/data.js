@@ -110,7 +110,6 @@ export const LAYOFF = 0.15;        // share of unwanted hands let go per fortnig
 export const HIRE = 0.3;           // share of wanted places a line opens per fortnight
 export const EXPECT = 0.05;        // how fast the price a firm plans on follows the market
 export const PANTRY = 0.2;         // how fast a household's want or plenty shows (it lives from its pantry meanwhile)
-export const RELEASE = 0.25;        // share of its warehouse a producer puts on sale each fortnight
 export const SHELF = 2;            // fortnights of its own sales a works likes to bring to market (invented)
 export const STOCK_TICKS = 4;      // fortnights of materials a plant tries to hold
 export const PLANT_SPREAD = 1;     // plants differ: half run when a hand brings in just the wage, all when it brings in (1 + this) times the wage

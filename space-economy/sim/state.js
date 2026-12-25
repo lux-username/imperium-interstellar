@@ -347,7 +347,9 @@ function outfit(g, mw, cw, n, kit, scale) {
 }
 // a daughter colony already standing when the story opens
 export function firstDaughter(g, mw, n) {
-  const c = pickTarget(g, mw); if (!c) return null;
+  // (a sister home world's daughter, already standing, is not planted a second time: the next best site is taken)
+  const skip = []; let c = pickTarget(g, mw); while (c && c.on) { c.claimed = true; skip.push(c); c = pickTarget(g, mw); } for (const x of skip) x.claimed = false;
+  if (!c) return null;
   plantColony(g, mw, c, n, kitFor(g, c, mw, n), 1); return c;
 }
 function colonise(g, w) {

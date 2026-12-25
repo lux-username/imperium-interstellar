@@ -30,6 +30,7 @@ for (const { id, name } of SCENARIOS) {
   ok(grown >= 1, `at least one colony has grown past ten thousand (${grown} have)`);
   ok(g.pols.reduce((s, p) => s + (p.mer.tons || 0), 0) * TPY > 1e4, "ships are carrying cargo");
   ok(g.hist.length === YEARS + 1, "one frame a year is on record");
+  ok(new Set(g.open).size === g.open.length && g.open.every(a => g.worlds[a].on && g.pols[g.worlds[a].pol]), "every settled world is on the list once and has a flag");
   console.log(`      ${W.length} settled worlds; ${Object.entries(kinds).map(([k, v]) => `${v} ${k}`).join(", ")}`);
 }
 console.log("The same seed gives the same history");
