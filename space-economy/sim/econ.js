@@ -222,6 +222,9 @@ export function labour(w) {
     }
     // Pay moves in small steps: a works posts no more than a step above or below what it posted last fortnight.
     if (f.w0 > 0) f.wage = Math.min(f.w0 * (1 + WAGE_STEP), Math.max(f.w0 * (1 - WAGE_STEP), f.wage));
+    // The step is how fast a works leads pay or cuts it. One that cannot fill its places and pays under the going wage of its world is not leading anything: everyone knows
+    // what the going wage is, and it posts that at once, if a hand adds as much. (Without this a works that fell behind a richer neighbour, each raising by the same step, never caught up.)
+    if (f.short && f.L > 0 && w.wbar > f.wage && top > f.wage) f.wage = Math.min(top, w.wbar);
     // wages
     const pay = Math.min(f.acct.cash, f.wage * f.L), tax = pay * TAX;
     f.acct.cash -= pay; f.hh.m += pay - tax; w.st.cash += tax; f.paid = pay; w.fl.wage += pay; w.fl.tax += tax;
