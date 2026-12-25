@@ -21,7 +21,7 @@ const ids = () => new Int32Array(G).fill(-1), arr = () => new Float64Array(G);
 const clamp01 = x => (x > 0 ? (x < 1 ? x : 1) : 0);
 
 export const newHH = () => ({ m: 0, n: 1, c: 1, pp: arr(), px: arr(), nq: arr(), cq: arr(), dc: arr(), dl: arr(), got: arr(), i0: ids(), i1: ids(), i2: ids(), Bl: 0, LN: 0, Dl: 0, act: 0, kind: 0, N: 0 });
-export const newFirm = () => ({ big: 0, sold0: 0, shelf: SHELF, cash: 0, K: 0, L: 0, wage: 0, out: 0, inp: arr(), ib: ids(), inv: 0, bv: 0, kit: [0, 0], kb: [0, 0], kid: [-1, -1], need: arr(), klim: [0, 0], blim: arr(), pc: arr(),
+export const newFirm = () => ({ big: 0, sold0: 0, shelf: SHELF, laid: 0, cash: 0, K: 0, L: 0, wage: 0, out: 0, inp: arr(), ib: ids(), inv: 0, bv: 0, kit: [0, 0], kb: [0, 0], kid: [-1, -1], need: arr(), klim: [0, 0], blim: arr(), pc: arr(),
   hh: newHH(), sal: 0, sa: 0, pr: 0, pg: 0, rsv: 0, v: 0, mp: 0, nf: 1, oid: -1, rr: 0, spent: 0, paid: 0, Ld: 0, avp: 0, V: 0, r: -1, y: 0, va: 0, q: 0, acct: null });
 
 // Make a world able to hold an economy (no people yet).
@@ -170,16 +170,22 @@ export function labour(w) {
     let target = Math.min(f.Ld, aff);
     if (f.L > target) {
       const cut = Math.max(f.L - aff, (f.L - target) * LAYOFF), dL = Math.max(0, Math.min(f.L, cut));
-      moveWorkers(f.hh, f.L, pool.hh, dL); f.L -= dL; pool.N += dL / PART;
+      moveWorkers(f.hh, f.L, pool.hh, dL); f.L -= dL; pool.N += dL / PART; f.laid += dL;
     }
-    f.V = Math.max(0, target - f.L) * HIRE; sumV += f.V; sumVW += f.V * f.wage;
+    f.V = Math.max(0, target - f.L) * HIRE;
+    // A works that wants hands first calls back those it lately let go, as many as are still without a wage: they know the work and need no training.
+    // (Its memory of them fades over a year, as they drift into other trades, onto the land, or away.)
+    f.laid *= 1 - SALES_AVG;
+    if (f.V > 0 && f.laid > 0) { const h = Math.min(f.V, f.laid, pool.N * PART); if (h > 1e-12) { moveWorkers(pool.hh, pool.N * PART, f.hh, h); pool.N -= h / PART; f.L += h; f.V -= h; f.laid -= h; } }
+    sumV += f.V; sumVW += f.V * f.wage;
   }
+  { let tot = 0; for (let s = 0; s < NS; s++) tot += F[s].laid; const have = pool.N * PART; if (tot > have) { const k = tot > 0 ? have / tot : 0; for (let s = 0; s < NS; s++) F[s].laid *= k; } }
   // hiring from the unemployed and the peasants: no more of them can train into a job in a fortnight than of those who change jobs
   const seekers = pool.N * PART * QUIT;
   if (seekers > 0 && sumVW > 0) for (let s = 0; s < NS; s++) {
     const f = F[s]; if (f.V <= 0) continue;
     const elig = seekers * (f.wage >= plotVal ? 1 : 1 - w.plotShare), h = Math.min(f.V, elig * f.V * f.wage / sumVW);
-    if (h > 0) { moveWorkers(pool.hh, pool.N * PART, f.hh, h); pool.N -= h / PART; f.L += h; f.V -= h; }
+    if (h > 0) { const was = pool.N * PART, k = was > 0 ? Math.max(0, 1 - h / was) : 0; moveWorkers(pool.hh, was, f.hh, h); pool.N -= h / PART; f.L += h; f.V -= h; for (let x = 0; x < NS; x++) F[x].laid *= k; }
   }
   // Moves between lines toward better pay. Each fortnight a share of a line's hands look at the places posted elsewhere, the more of them the bigger the rise on offer,
   // and the best-paying places fill first.
