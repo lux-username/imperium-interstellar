@@ -21,14 +21,14 @@ const ids = () => new Int32Array(G).fill(-1), arr = () => new Float64Array(G);
 const clamp01 = x => (x > 0 ? (x < 1 ? x : 1) : 0);
 
 export const newHH = () => ({ m: 0, n: 1, c: 1, pp: arr(), px: arr(), nq: arr(), cq: arr(), dc: arr(), dl: arr(), got: arr(), i0: ids(), i1: ids(), i2: ids(), Bl: 0, LN: 0, Dl: 0, act: 0, kind: 0, N: 0 });
-export const newFirm = () => ({ cash: 0, K: 0, L: 0, wage: 0, out: 0, inp: arr(), ib: ids(), inv: 0, bv: 0, kit: [0, 0], kb: [0, 0], kid: [-1, -1], need: arr(), klim: [0, 0], blim: arr(), pc: arr(),
+export const newFirm = () => ({ big: 0, sold0: 0, shelf: SHELF, cash: 0, K: 0, L: 0, wage: 0, out: 0, inp: arr(), ib: ids(), inv: 0, bv: 0, kit: [0, 0], kb: [0, 0], kid: [-1, -1], need: arr(), klim: [0, 0], blim: arr(), pc: arr(),
   hh: newHH(), sal: 0, sa: 0, pr: 0, pg: 0, rsv: 0, v: 0, mp: 0, nf: 1, oid: -1, rr: 0, spent: 0, paid: 0, Ld: 0, avp: 0, V: 0, r: -1, y: 0, va: 0, q: 0, acct: null });
 
 // Make a world able to hold an economy (no people yet).
 export function openWorld(w) {
   w.on = true;
   w.pe = arr().fill(1); w.pl = arr().fill(1); w.p = arr(); w.bid = arr(); w.off = arr();
-  w.sup = arr(); w.tr = new Uint8Array(G); w.vol = arr(); w.pc = arr(); w.ob = arr(); w.obw = arr(); w.uv = arr(); w.alt = arr().fill(Infinity); w.pow = arr();
+  w.sup = arr(); w.tr = new Uint8Array(G); w.vol = arr(); w.pc = arr(); w.ob = arr(); w.obw = arr(); w.uv = arr(); w.ask = arr().fill(Infinity); w.alt = arr().fill(Infinity); w.pow = arr();
   w.want = arr(); w.imp = arr(); w.exp = arr();
   w.B = Array.from({ length: G }, () => ({ n: 0, q: [], m: [], l: [], k: [], x: [], pay: [] }));   // what buyers want of each good
   w.O = Array.from({ length: G }, () => ({ n: 0, q: [], r: [], k: [], s: [], rev: [] }));          // what sellers put on sale
@@ -69,11 +69,12 @@ export function keepWorth(pr, stock, sa, shelf = 0) {
 }
 
 // After a market the seller has learned something: the price the market made, if there was one, or else what buyers who went without had on the table.
-// (Not the extra a seller standing alone was able to take that day: that is no guide to what waiting would bring.) It moves its reckoning part of the way, since one day's price
+// (Not the extra a seller standing alone was able to take that day: that is no guide to what waiting would bring. But where a buyer standing alone beat it down below that
+// price, what it was really paid is all that waiting for the same buyer will bring.) It moves its reckoning part of the way, since one day's price
 // is not the market. But a seller left with goods has been shown plainly that it asked too much: one that sold nothing while others sold knows the price at once,
 // and one that sold only part at its own asking, among n like sellers, is undersold by its neighbours next time unless it comes down.
-export function learn(x, w, g, sold, offered, n = 1) {
-  const t = w.ob[g];
+export function learn(x, w, g, sold, offered, n = 1, got = 0) {
+  const t = got > 0 && got < w.ob[g] ? got : w.ob[g];
   if (t > 0) { const left = offered > 0 && sold < 0.999 * offered, k = left && t < x.pr ? (sold > 0 ? Math.max(LEARN, 1 - 1 / n) : 1) : LEARN * w.obw[g]; x.pr = x.pr > 0 ? x.pr + k * (t - x.pr) : t; }
   x.sa += SALES_AVG * (sold - x.sa);
 }
@@ -111,25 +112,35 @@ export function plan(w) {
     const cap = sec.nat ? w.nat[sec.nat] * DT * (w.shock[sec.id] || 1) : 0, Le = handsOf(f), last = sec.nat ? (cap > 0 ? Math.exp(-y * Le / cap) : 0) : 1;   // the last ton gets dearer as the land or deposit fills
     // What a ton more costs to make and go on making: its materials, the pay of the hand who makes it, and the keep of the plant that hand works at the going return.
     f.c = last > 0 ? cin + (wref / last + kitP * (DEPREC + RHO) * DT) / y : Infinity;
-    f.rsv = keeps ? keepWorth(f.pr, f.out, f.sa, SHELF) : 0;         // the least it takes for a ton today
-    f.v = keeps ? keepWorth(f.pg, f.out, f.sa, SHELF) : f.pg;        // what one more ton made is worth to it: what its goods will bring, after the wait behind the stock it already has
+    // The shelf a works means to keep is a couple of fortnights' sales where it sells every fortnight, and more where its buyer comes seldom and takes much at once:
+    // by its own books, enough to fill the biggest order it is used to.
+    // A works that has never yet sold has no reckoning of its own to hold out for: it takes what it is offered for its first goods, and learns.
+    const shelf = f.shelf = SHELF - 1 + (f.sa > 0 && f.big > f.sa ? Math.min(26, f.big / f.sa) : 1);
+    // A seller among many holds for the market's price, since the market will take its ton later whatever it does. A seller with the market to itself gains nothing by
+    // holding goods back: a ton it keeps is only a ton it need not make next fortnight, so the least it takes is what that making would cost in materials and pay.
+    // What its buyers pay above that is settled by their having nowhere else to go, not by its holding out.
+    const cv = last > 0 ? cin + wref / (y * last) : Infinity, own = f.out > 0 ? Math.min(1, f.out / f.nf / Math.max(w.off[o], f.out)) : 0;
+    const least = () => { const kw = keepWorth(f.pr, f.out, f.sa, shelf); return own * Math.min(kw, cv) + (1 - own) * kw; };
+    f.rsv = keeps && f.sold0 ? least() : 0;         // the least it takes for a ton today
+    f.v = keeps ? keepWorth(f.pg, f.out, f.sa, shelf) : f.pg;        // what one more ton made is worth to it: what its goods will bring, after the wait behind the stock it already has
     const va = f.v - cin; let mp; f.va = va;
     if (sec.nat) {
       if (cap <= 0 || va <= 0) { f.Ld = 0; f.avp = 0; mp = 0; }
       else { f.avp = f.L > 0 ? va * cap * (1 - Math.exp(-y * Le / cap)) / f.L : va * y; mp = va * y * last; f.Ld = f.K * (share(mp / wref) + extra(mp / wref)); }
     } else { mp = Math.max(0, va * y); f.avp = mp * (f.L > 0 ? handsOf(f) / f.L : 1); f.Ld = f.K * (share(mp / wref) + extra(mp / wref)); }
     // A works makes what it expects to sell. One that sells all it brings to market has only the price to tell it how many hands pay. One that carries goods home
-    // knows its sales from its own books: it makes those, and less by what it must work off its shelf (or more, to fill a shelf of SHELF fortnights' sales).
+    // knows its sales from its own books: it makes those, and less by what it must work off its shelf (or more, to fill its shelf).
     // And a works that could make more than it can sell wants the trade of the works next door: a sale won is a ton more to make, worth winning at anything that pays
     // for the making of it, plant and all (c). So among rivals each shaves its price toward that cost, fortnight by fortnight, the faster the emptier its plant stands.
     // None goes below it to win trade, since that is eating the plant and its neighbours cannot keep it up either; and a works alone has nobody to shave against.
-    if (keeps && !IMPERIAL(s) && f.out > 0 && f.Ld > 0) {
+    // (A works that has never yet sold has no sales to go by: it works on what its founders were told until its first sale, or until its money is gone.)
+    if (keeps && !IMPERIAL(s) && f.out > 0 && f.Ld > 0 && f.sold0) {
       const es = Math.max(f.sa, f.sal), left = f.out - es;
       if (left > 0) {
-        const qs = Math.max(0, es + ((SHELF - 1) * es - left) / SHELF);
+        const qs = Math.max(0, es + ((shelf - 1) * es - left) / shelf);
         const Lq = sec.nat ? (qs < cap ? -cap / y * Math.log(1 - qs / cap) : Infinity) : qs / y;
         if (Lq < f.Ld) {
-          if (f.c < f.pr) { f.pr -= LEARN * (1 - Lq / f.Ld) * (1 - 1 / f.nf) * (f.pr - f.c); f.rsv = keepWorth(f.pr, f.out, f.sa, SHELF); }
+          if (f.c < f.pr) { f.pr -= LEARN * (1 - Lq / f.Ld) * (1 - 1 / f.nf) * (f.pr - f.c); f.rsv = least(); }
           f.Ld = Lq;
         }
       }
@@ -342,6 +353,7 @@ function ev(n, p, t, i) { let k = n - 1; while (k >= 0 && EP[k] > p) { EP[k + 1]
 let MQ = 0, MR = 0;
 function market(w, g) {
   const b = w.B[g], o = w.O[g], nb = b.n, no = o.n; w.pc[g] = 0; w.ob[g] = 0; w.obw[g] = 0; w.pow[g] = 0; MQ = 0; MR = 0;
+  { let ask = Infinity; for (let j = 0; j < no; j++) if (o.q[j] > 0 && o.r[j] < ask) ask = o.r[j]; w.ask[g] = ask; }   // the least any seller here would take: what a stranger asking round the market is told
   if (!nb) return 0;
   // the sweep: events are the prices at which a seller comes in (0), a buyer's money stops covering all it wants (1), and a buyer drops out (2)
   let A = 0, M = 0, S = 0, n = 0, tabM = 0, tabQ = 0;
@@ -414,7 +426,9 @@ export function clear(w) {
     const o = sec.o; f.rev = 0;
     if (f.oid >= 0) {
       const sold = w.O[o].s[f.oid], rev = w.O[o].rev[f.oid]; f.rev = rev; f.cash += rev; f.out = f.out - sold > 1e-9 * f.out ? f.out - sold : 0; f.sal += 0.2 * (sold - f.sal);
-      learn(f, w, o, sold, w.O[o].q[f.oid], f.nf); if (sold > 0) f.pg += LEARN * Math.min(1, f.sa > 0 ? sold / f.sa : 1) * (rev / sold - f.pg);
+      // its books: the biggest order it is used to filling (a memory that fades over a year)
+      if (sold > 0) f.sold0 = 1; f.big = sold > f.big ? sold : f.big + SALES_AVG * (sold - f.big);
+      learn(f, w, o, sold, w.O[o].q[f.oid], f.nf, sold > 0 ? rev / sold : 0); if (sold > 0) f.pg += LEARN * Math.min(1, f.sa > 0 ? sold / f.sa : 1) * (rev / sold - f.pg);
       if (o === SVC || o === PRT) f.out = 0;
     }
     // a works with nothing on its shelf still hears what the market paid, or what buyers who went without had on the table
@@ -538,7 +552,7 @@ export function seedEconomy(w, pop, moneyPerHead, extra) {
     const y = sec.prod * eff(s) * DT;
     f.L = L[s]; f.K = L[s] * kOf(s); f.wage = 1; f.hh.m = (1 - TAX) * L[s] / SPEND; f.y = y; f.cin = c;
     for (const [g, a] of sec.ins) { f.inp[g] = a * q[s] * STOCK_TICKS; f.pc[g] = pe[g]; }
-    f.out = (SECT[s].o === SVC || SECT[s].o === PRT ? 1 : SHELF) * q[s]; f.q = q[s]; f.sal = q[s]; f.sa = q[s]; f.rr = RHO;
+    f.out = (SECT[s].o === SVC || SECT[s].o === PRT ? 1 : SHELF) * q[s]; f.q = q[s]; f.sal = q[s]; f.sa = q[s]; f.big = q[s]; f.sold0 = 1; f.rr = RHO;
     f.cash = WORK_CAP * (L[s] + c * q[s]); f.bv = f.K * kitP[s]; f.inv = 0.5 * DEPREC * f.bv;   /* the plant fund in its settled state: half a year of replacement, laid out over half a year */ T += f.hh.m + f.cash + f.inv;
   }
   let sum = 0; for (let s = 0; s < NS; s++) sum += L[s];

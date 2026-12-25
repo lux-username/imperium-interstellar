@@ -292,7 +292,7 @@ function plantColony(g, mw, cw, n, kit, scale) {
   const hw = g.worlds[emp.cap], w0 = hw.on && hw.wbar > 0 ? Math.min(mw.wbar, hw.wbar) : mw.wbar;
   cw.pe.set(mw.pe); cw.pl.set(mw.pl); cw.p.set(mw.p); cw.wbar = w0;
   const workers = n * PART;
-  for (const [id, sh] of kit.lines) { const f = cw.f[si[id]], s = SECT[si[id]]; f.K = sh * workers; f.bv = f.K * (s.kit[0] * mw.pe[MAC] + s.kit[1] * mw.pe[HVY]); f.wage = w0; f.rr = RHO; f.pr = f.pg = id === kit.staple ? told(g, mw, cw, id) : 0; f.sa = 0; }
+  for (const [id, sh] of kit.lines) { const f = cw.f[si[id]], s = SECT[si[id]]; f.K = sh * workers; f.bv = f.K * (s.kit[0] * mw.pe[MAC] + s.kit[1] * mw.pe[HVY]); f.wage = w0; f.rr = RHO; f.pr = f.pg = id === kit.staple ? told(g, mw, cw, id) : 0; f.sa = 0; f.sold0 = 0; f.big = 0; }
   // the settlers and their purses leave the unemployed of the world they sail from; the empire sends money with them for the first owners and the colony's government
   const pm = mw.pool.hh.m * n / mw.pool.N; mw.pool.N -= n; mw.pool.hh.m -= pm;
   cw.pool.N = n * (1 - OWN_SHARE); cw.own.N = n * OWN_SHARE; cw.pool.hh.m = pm * (1 - OWN_SHARE); cw.own.hh.m = pm * OWN_SHARE;
@@ -334,7 +334,7 @@ function outfit(g, mw, cw, n, kit, scale) {
   let grant = Math.min(0.2 * chest.cash, workers * w0 * TPY), left = n, lm = pm; chest.cash -= grant;
   for (const [id, sh] of kit.lines) {
     const f = cw.f[si[id]], sec = SECT[si[id]], K = sh * workers, heads = K / PART, mv = pm * heads / n;
-    f.K += K; f.bv += K * (sec.kit[0] * mw.pe[MAC] + sec.kit[1] * mw.pe[HVY]); if (!(f.L > 0)) { f.wage = w0; f.out = 0; f.pr = f.pg = id === kit.staple ? told(g, mw, cw, id) : 0; f.sa = 0; } if (!(f.rr > RHO)) f.rr = RHO;   // (a works that stood empty starts afresh: old stock nobody bought is written off)
+    f.K += K; f.bv += K * (sec.kit[0] * mw.pe[MAC] + sec.kit[1] * mw.pe[HVY]); if (!(f.L > 0)) { f.wage = w0; f.out = 0; f.pr = f.pg = id === kit.staple ? told(g, mw, cw, id) : 0; f.sa = 0; f.sold0 = 0; f.big = 0; } if (!(f.rr > RHO)) f.rr = RHO;   // (a works that stood empty starts afresh: old stock nobody bought is written off)
     f.hh.m += mv; lm -= mv; f.L += K; f.Ld = f.L; left -= heads;
     const c = Math.min(grant, K * w0 * 13); f.cash += c; grant -= c;
   }
