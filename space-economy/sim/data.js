@@ -108,6 +108,7 @@ export const WAGE_STEP = 0.05;     // the most a works with hands changes its po
 export const WAGE_ADJ = 0.1;       // how fast posted pay moves with unfilled places or idle hands
 export const LAYOFF = 0.15;        // share of unwanted hands let go per fortnight
 export const HIRE = 0.3;           // share of wanted places a line opens per fortnight
+export const DEAR = 2;             // a household goes without a comfort or luxury rather than pay more than this many times what it usually costs there (invented)
 export const EXPECT = 0.05;        // how fast the price a firm plans on follows the market
 export const PANTRY = 0.2;         // how fast a household's want or plenty shows (it lives from its pantry meanwhile)
 export const SHELF = 2;            // fortnights of its own sales a works likes to bring to market (invented)

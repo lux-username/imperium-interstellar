@@ -9,7 +9,7 @@
 // between the market price and the other side's walk-away point: all of it if it stands alone, none if the others could fill its place.
 import { SHELF, G, gi, SECT, NS, si, TPY, DT, SCALE_EXP, DEPREC, PART, NEED, COMFORT, LUXURY, SPEND, OWN_SHARE, SAVE, RHO, WAGE_STEP, SUBS_LAND, TAX,
   STATE_SPEND, GROW_MAX, LEAVE_NEED, LEAVE_COMF, DIE_BASE, QUIT, WAGE_ADJ, LAYOFF, HIRE, EXPECT, PANTRY, WORK_CAP, STOCK_TICKS, PLANT_SPREAD, BUILD, BIRTH_COMF, SHIFT, SMALL,
-  KEEP, LEARN, SALES_AVG } from "./data.js";
+  KEEP, LEARN, SALES_AVG, DEAR } from "./data.js";
 
 const FOOD = gi.FOOD, WAT = gi.WAT, LS = gi.LS, MAC = gi.MAC, HVY = gi.HVY, SVC = gi.SVC, PRT = gi.PRT, BAS = gi.BAS;
 const CREW = si.CREW, PORT = si.PORT, YARD = si.YARD, FARM = si.FARM;
@@ -291,7 +291,9 @@ function hhBid(w, h, g) {
     const lim = all > usual && usual > 0 && w.seen[g] > 0.5 ? usual * Math.pow(all / usual, clamp01(1 - h.n)) : Infinity;
     h.i0[g] = want(w, g, nq, money, lim, h.N);
   }
-  if (own > 0) { const c = own * h.dc[g] / dg; h.i1[g] = want(w, g, h.cq[g], c, Infinity, h.N); h.i2[g] = want(w, g, Infinity, own - c, Infinity, h.N); }
+  // A comfort or a luxury can always wait. A household goes without one rather than pay far above what the thing usually costs on its world, and keeps the money; and
+  // what it usually costs is what people there have got used to paying, which follows the market over a year or so.
+  if (own > 0) { const c = own * h.dc[g] / dg, top = w.seen[g] > 0.5 && w.pl[g] > 0 ? DEAR * w.pl[g] : Infinity; h.i1[g] = want(w, g, h.cq[g], c, top, h.N); h.i2[g] = want(w, g, Infinity, own - c, top, h.N); }
 }
 function hhTake(w, h, g) {
   if (!h.act) return;
@@ -417,12 +419,10 @@ function market(w, g) {
   for (let i = 0; i < nb; i++) {
     const d = XD[i], x = d > 0 ? d * (b.l[i] > p ? bf : bs) : 0; if (!(x > 0)) { b.x[i] = 0; b.pay[i] = 0; continue; }
     const mu = clamp01((Q - (Dc - d / b.k[i])) / Q);
-    // A buyer who brought a sum to spend on whatever it buys has no fixed tonnage in mind, so its money a ton is no walk-away point. What it will stand from a seller the trade
-    // hangs on is the price it is used to on its world: for that it buys as ever; a seller who lets the goods go for less gets the same money for more tons. So such a seller
-    // holds to the usual price and keeps what does not sell at it.
-    const open = b.q[i] === Infinity;
-    let k = open ? Math.min(b.l[i], alt, w.seen[g] > 0.5 && w.pl[g] > 0 ? w.pl[g] : Infinity) : Math.min(b.l[i], b.m[i] / x, alt); if (!(k < Infinity) || k < p) k = p;
-    const pi = p + lam * (1 - mu / 2) * (k - p) - mu * (1 - lam / 2) * (p - rhi), xi = open && pi > p ? x * p / pi : x;
+    // (A buyer who brought a sum to spend on whatever it buys is at its money a ton already: it pays what the market makes the price, and a seller the trade hangs on
+    // gets nothing more out of it by standing firm.)
+    let k = Math.min(b.l[i], b.m[i] / x, alt); if (!(k < Infinity) || k < p) k = p;
+    const pi = p + lam * (1 - mu / 2) * (k - p) - mu * (1 - lam / 2) * (p - rhi), xi = x;
     b.x[i] = xi; b.pay[i] = xi * pi; R += xi * pi; Qs += xi;
   }
   for (let j = 0; j < no; j++) { const r = o.r[j], sh = (r < p ? o.q[j] * f1 : r === p ? o.q[j] * f2 : 0) / Q; o.s[j] = sh * Qs; o.rev[j] = R * sh; }
