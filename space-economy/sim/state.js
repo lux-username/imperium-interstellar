@@ -5,7 +5,7 @@
 // Whatever it wants it buys at market like anyone else, or pays someone to do. What it has no use for it hands to the court of its capital.
 import { G, NS, SECT, gi, si, TPY, DT, RHO, DEPREC, SHIFT, SCALE_EXP, PART, OWN_SHARE, STATE_SPEND, WORK_CAP, BUILD, NEED, COMFORT, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, LIGHTER, BERTH,
   COLONY_MIN, COLONY_MAX, SITE_SHY, OUTFIT_WAIT, COLONY_HOLD, SUBSIDY_YEARS, SUBSIDY_HULL, DUTY, DEFENCE, DEFENCE_WAR, DEFENCE_PEACE, WARSHIP, WARSHIP_CREW, WARSHIP_ARMS, CORVETTE, LINE, STATION, SHIP_NAMES, SHIP, WORLD, HUNGER_YEARS, HUNGER_WAR, YARD_FIRST, BATTLE_LOSS, SIEGE_RATE, TRUCE_YEARS, REVOLT, AUTARKY, EVENT_RATE , SMALL} from "./data.js";
-import { openWorld, popOf, offerFree, moneyOf } from "./econ.js";
+import { openWorld, popOf, moneyOf, want, offer, gotQ, gotPay, soldQ, soldRev, keepWorth, learn } from "./econ.js";
 import { newHouse, linkWorlds, routeTo, purse, addShips, whole } from "./trade.js";
 
 const FOOD = gi.FOOD, LS = gi.LS, BAS = gi.BAS, MAC = gi.MAC, HVY = gi.HVY, ARM = gi.ARM, HUL = gi.HUL, FUL = gi.FUL, PRT = gi.PRT;
@@ -20,7 +20,7 @@ export function settle(g, w) {
   w.book = { m: 0, n: 0 }; w.ydm = 0; w.ydn = 0; w.hcost = 0;   // the shipyard's order book: money paid ahead for merchant ships and for warships
   w.exit = 0; w.went = 0; w.came = 0;
   w.fx = []; w.col = null; w.colWait = 0; w.st.store = new Float64Array(G); w.st.rate = new Float64Array(G); w.st.sell = new Float64Array(G);
-  w.st.xb = new Float64Array(G); w.founded = g.t; if (w.mother === undefined) w.mother = -1;
+  w.st.xb = new Float64Array(G); w.st.xi = new Int32Array(G).fill(-1); w.st.si = new Int32Array(G).fill(-1); w.st.sb = Array.from({ length: G }, () => ({ pr: 0, sa: 0 })); w.founded = g.t; if (w.mother === undefined) w.mother = -1;
   g.open.push(w.i);
 }
 export function newPolity(g, cap) {
@@ -136,25 +136,27 @@ export function statePlan(g) {
 export function stateBids(g) {
   const W = g.worlds;
   for (const a of g.open) {
-    const w = W[a], p = g.pols[w.pol], st = p.chest, B0 = st.cash * STATE_SPEND, xb = w.st.xb; xb.fill(0);
+    const w = W[a], p = g.pols[w.pol], st = p.chest, B0 = st.cash * STATE_SPEND, xb = w.st.xb, xi = w.st.xi; xb.fill(0); xi.fill(-1);
     if (w.col && !w.col.sail) {
       // an expedition's outfit is bought by the empire in the market of the world it will sail from; expeditions fitting out together share what is put by for them
       const c = w.col, Bc = B0 * COLONY_HOLD / Math.max(1, p.cols); let need = 0;
       for (let k = 0; k < G; k++) { const miss = c.need[k] - c.have[k]; if (miss > 0) { xb[k] = miss * w.pe[k]; need += xb[k]; } }
       const kk = need > Bc ? Bc / need : 1;
-      for (let k = 0; k < G; k++) if (xb[k] > 0) { xb[k] *= kk; w.bid[k] += xb[k]; w.want[k] += xb[k] / w.pe[k]; p.owed += xb[k]; }
+      for (let k = 0; k < G; k++) if (xb[k] > 0) { xb[k] *= kk; xi[k] = want(w, k, c.need[k] - c.have[k], xb[k], Infinity, 1); p.owed += xb[k]; }
     }
-    if (p.cap === a) p.abid = p.hbid = p.bd = 0;
+    if (p.cap === a) { p.abid = p.hbid = p.bd = 0; p.aid = -1; }
     if (p.cap === a && p.defNow > 0) {
       const Bd = B0 * p.defNow; p.bd = Bd; const use = (p.ships.length + p.corv.length / CORVETTE) * WARSHIP_ARMS * DT * (p.war ? 10 : 1), crewCost = w.navyCrew * (w.f[CREW].wage || w.wbar);
       p.abid = Math.min(0.5 * Bd, Math.max(0, 26 * use - p.arm) * w.pe[ARM]);
       p.hbid = Math.max(0, Bd - p.abid - crewCost);
-      if (p.abid > 0) { w.bid[ARM] += p.abid; w.want[ARM] += p.abid / w.pe[ARM]; }
+      p.aid = want(w, ARM, Math.max(0, 26 * use - p.arm), p.abid, Infinity, 1);
       // what is left of the navy money after arms and crews is paid into the yard's order book for the next warship
       if (p.hbid > 0) { st.cash -= p.hbid; w.book.n += p.hbid; }
     }
     // stores landed with a colony are sold off through its first year
-    for (let k = 0; k < G; k++) { const q = Math.min(w.st.store[k], w.st.rate[k]); w.st.sell[k] = q; if (q > 0) offerFree(w, k, q, 0); }
+    // The commissary sells to all comers, like any seller: for no less than it reckons the goods will fetch, starting from what they fetched where they were bought.
+    for (let k = 0; k < G; k++) { const q = Math.min(w.st.store[k], w.st.rate[k]), sb = w.st.sb[k]; w.st.sell[k] = q; w.st.si[k] = -1;
+      if (q > 0) { if (!(sb.pr > 0)) sb.pr = w.pe[k]; if (!(sb.sa > 0)) sb.sa = w.st.rate[k]; w.st.si[k] = offer(w, k, q, keepWorth(sb.pr, w.st.store[k], sb.sa), 1e9); } }
   }
 }
 
@@ -163,10 +165,10 @@ export function stateSettle(g) {
   for (const a of g.open) {
     const w = W[a], p = g.pols[w.pol], st = p.chest, xb = w.st.xb;
     yardDeliver(g, w);
-    if (w.col) for (let k = 0; k < G; k++) if (xb[k] > 0) { p.owed -= xb[k]; if (w.tr[k]) { const pay = xb[k]; w.col.have[k] += pay / w.p[k]; st.cash -= pay; } }
-    for (let k = 0; k < G; k++) if (w.st.sell[k] > 0 && w.tr[k]) { w.st.cash += w.st.sell[k] * w.p[k]; w.st.store[k] -= w.st.sell[k]; }
+    if (w.col) for (let k = 0; k < G; k++) if (xb[k] > 0) { p.owed -= xb[k]; const i = w.st.xi[k]; if (i >= 0) { w.col.have[k] += gotQ(w, k, i); st.cash -= gotPay(w, k, i); } }
+    for (let k = 0; k < G; k++) if (w.st.sell[k] > 0) { const j = w.st.si[k], sold = soldQ(w, k, j); w.st.cash += soldRev(w, k, j); w.st.store[k] = w.st.store[k] - sold > 1e-9 * w.st.store[k] ? w.st.store[k] - sold : 0; learn(w.st.sb[k], w, k, sold, w.st.sell[k]); if (!(w.st.store[k] > 0)) w.st.sb[k].pr = w.st.sb[k].sa = 0; }
     if (p.cap === a) {
-      if (p.abid > 0 && w.tr[ARM]) { const pay = p.abid; p.arm += pay / w.p[ARM]; st.cash -= pay; }
+      if (p.aid >= 0) { p.arm += gotQ(w, ARM, p.aid); st.cash -= gotPay(w, ARM, p.aid); }
       const use = (p.ships.length + p.corv.length / CORVETTE) * WARSHIP_ARMS * DT * (p.war ? 10 : 1), got = Math.min(p.arm, use); p.arm -= got;
       p.ready += 0.2 * ((use > 0 ? got / use : 1) - p.ready);
       // a capital ship is broken up when she is worn out
@@ -244,8 +246,11 @@ function worth(g, mw, cw, s, nat, hands = Infinity) {
   const mk = marketFor(g, mw, s.o), far = mk === mw ? rt.j : Math.max(1, Math.ceil(g.map.D[cw.i * g.worlds.length + mk.i] / REACH));
   const haul = shipCost(g, g.pols[mw.pol], rt.d, mk) / (rt.pay * rt.j) * far;
   // worth nothing unless the good is dear enough there to pay for making it and carrying it back
-  const net = mk.pe[s.o] - 2 * haul; return net > 0 ? Math.min(cap * net, 0.2 * mk.dem[s.o] * TPY * net / mk.pe[s.o]) : 0;
+  const net = mk.pe[s.o] - 2 * haul; TOLD = net; return net > 0 ? Math.min(cap * net, 0.2 * mk.dem[s.o] * TPY * net / mk.pe[s.o]) : 0;
 }
+// what a ton of the staple was reckoned to bring the works that digs it, at the last site weighed: the expedition sails believing that
+let TOLD = 0;
+function told(g, mw, cw, id) { const s = SECT[si[id]]; TOLD = 0; if (s.nat) worth(g, mw, cw, s, s.nat); return TOLD > 0 ? TOLD : 0; }
 // An empire reckons what a good is worth at its capital, where most of it will be sold, unless the world the expedition sails from buys more of it.
 function marketFor(g, mw, o) { const hw = g.worlds[g.pols[mw.pol].cap]; return hw.on && hw.dem[o] > mw.dem[o] ? hw : mw; }
 // the scarce goods an empire will send a working party for, and whether a deposit lies unworked
@@ -287,7 +292,7 @@ function plantColony(g, mw, cw, n, kit, scale) {
   const hw = g.worlds[emp.cap], w0 = hw.on && hw.wbar > 0 ? Math.min(mw.wbar, hw.wbar) : mw.wbar;
   cw.pe.set(mw.pe); cw.pl.set(mw.pl); cw.p.set(mw.p); cw.wbar = w0;
   const workers = n * PART;
-  for (const [id, sh] of kit.lines) { const f = cw.f[si[id]], s = SECT[si[id]]; f.K = sh * workers; f.bv = f.K * (s.kit[0] * mw.pe[MAC] + s.kit[1] * mw.pe[HVY]); f.wage = w0; f.rr = RHO; }
+  for (const [id, sh] of kit.lines) { const f = cw.f[si[id]], s = SECT[si[id]]; f.K = sh * workers; f.bv = f.K * (s.kit[0] * mw.pe[MAC] + s.kit[1] * mw.pe[HVY]); f.wage = w0; f.rr = RHO; f.pr = f.pg = id === kit.staple ? told(g, mw, cw, id) : 0; f.sa = 0; }
   // the settlers and their purses leave the unemployed of the world they sail from; the empire sends money with them for the first owners and the colony's government
   const pm = mw.pool.hh.m * n / mw.pool.N; mw.pool.N -= n; mw.pool.hh.m -= pm;
   cw.pool.N = n * (1 - OWN_SHARE); cw.own.N = n * OWN_SHARE; cw.pool.hh.m = pm * (1 - OWN_SHARE); cw.own.hh.m = pm * OWN_SHARE;
@@ -309,7 +314,7 @@ function plantColony(g, mw, cw, n, kit, scale) {
     // air is sold from the first day at what it costs to make there
     const ls = SECT[si.LIFE], lf = cw.f[si.LIFE]; let cin = 0;
     for (const [k, a] of ls.ins) { lf.inp[k] = kit.lsIn[k] * scale; lf.pc[k] = mw.pe[k]; cin += a * cw.pe[k]; }
-    const eff = Math.min(1, (Math.max(lf.L, SMALL) / ls.scale) ** SCALE_EXP), p = 1.3 * (cin + w0 / (ls.prod * eff * DT)); cw.pe[LS] = p; cw.pl[LS] = p; cw.p[LS] = p;
+    const eff = Math.min(1, (Math.max(lf.L, SMALL) / ls.scale) ** SCALE_EXP), p = 1.3 * (cin + w0 / (ls.prod * eff * DT)); cw.pe[LS] = p; cw.pl[LS] = p; cw.p[LS] = p; lf.pr = lf.pg = p;
     // the works is run in on the voyage: it lands with two months of air in its tanks, made from its own stores
     let q0 = 4 * lf.q; for (const [k, a] of ls.ins) q0 = Math.min(q0, lf.inp[k] / a);
     if (q0 > 0) { for (const [k, a] of ls.ins) lf.inp[k] -= a * q0; lf.out += q0; }
@@ -329,7 +334,7 @@ function outfit(g, mw, cw, n, kit, scale) {
   let grant = Math.min(0.2 * chest.cash, workers * w0 * TPY), left = n, lm = pm; chest.cash -= grant;
   for (const [id, sh] of kit.lines) {
     const f = cw.f[si[id]], sec = SECT[si[id]], K = sh * workers, heads = K / PART, mv = pm * heads / n;
-    f.K += K; f.bv += K * (sec.kit[0] * mw.pe[MAC] + sec.kit[1] * mw.pe[HVY]); if (!(f.L > 0)) { f.wage = w0; f.out = 0; } if (!(f.rr > RHO)) f.rr = RHO;   // (a works that stood empty starts afresh: old stock nobody bought is written off)
+    f.K += K; f.bv += K * (sec.kit[0] * mw.pe[MAC] + sec.kit[1] * mw.pe[HVY]); if (!(f.L > 0)) { f.wage = w0; f.out = 0; f.pr = f.pg = id === kit.staple ? told(g, mw, cw, id) : 0; f.sa = 0; } if (!(f.rr > RHO)) f.rr = RHO;   // (a works that stood empty starts afresh: old stock nobody bought is written off)
     f.hh.m += mv; lm -= mv; f.L += K; f.Ld = f.L; left -= heads;
     const c = Math.min(grant, K * w0 * 13); f.cash += c; grant -= c;
   }

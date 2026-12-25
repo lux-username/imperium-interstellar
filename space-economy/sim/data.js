@@ -68,6 +68,13 @@ SECT.forEach(s => { if (s.scale) s.scale = Math.max(1, s.scale * WORLD); });
 export const RICH = { rare: 0.1, rad: 0.07, cry: 0.07, spice: 0.15 };
 export const SMALL = Math.max(1, 100 * WORLD);   // a works is never reckoned less efficient than one of this many hands
 export const TRICKLE = 1e-3 * WORLD;              // tons a fortnight below which a trade line is dropped
+// How many hands one works of a line employs where the line has no efficient size of its own: an industry on a world stands for as many like works as its hands make up,
+// and it is the works next door that holds a price down. (invented)
+const FIRM = { FARM: 10, FIBR: 10, SPIC: 10, SERV: 10, WATR: 100, MINE: 1000, RARE: 1000, RADM: 1000, CRYM: 1000, PETR: 1000 };
+SECT.forEach(s => { s.firm = s.scale || FIRM[s.id] || 1; });
+export const KEEP = 0.2;           // what a year in the warehouse costs a seller, as a share of the goods' worth, on top of the return its money could earn (invented)
+export const LEARN = 0.2;          // how fast a seller's reckoning of what its goods will fetch follows what the market shows it
+export const SALES_AVG = 1 / 26;   // a seller judges how fast its stock moves by its sales over about a year
 export const si = {}; SECT.forEach((s, i) => (si[s.id] = i));
 SECT.forEach(s => { s.o = s.out ? gi[s.out] : -1; s.ins = Object.entries(s.inp).map(([k, v]) => [gi[k], v]); });
 export const SCALE_EXP = 0.15;
@@ -104,6 +111,7 @@ export const HIRE = 0.3;           // share of wanted places a line opens per fo
 export const EXPECT = 0.05;        // how fast the price a firm plans on follows the market
 export const PANTRY = 0.2;         // how fast a household's want or plenty shows (it lives from its pantry meanwhile)
 export const RELEASE = 0.25;        // share of its warehouse a producer puts on sale each fortnight
+export const SHELF = 2;            // fortnights of its own sales a works likes to bring to market (invented)
 export const STOCK_TICKS = 4;      // fortnights of materials a plant tries to hold
 export const PLANT_SPREAD = 1;     // plants differ: half run when a hand brings in just the wage, all when it brings in (1 + this) times the wage
 export const SHIFT = 0.5;          // what a hand on an extra shift makes, as a share of a regular hand

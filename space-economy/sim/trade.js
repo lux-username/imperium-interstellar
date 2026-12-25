@@ -3,18 +3,18 @@
 // scales each cargo up while the cargo pays and down while it does not, and knows only the prices at the two ends of a run.
 // It works runs between the empire's own ports and out to the ports of empires it is not at war with, where it pays the foreigner's toll.
 import { G, GOODS, gi, si, TPY, DT, RHO, FOREIGN_DUTY, PAYLOAD, REACH, JUMPS, YARD_LEAN, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, SHIP, FLOW_ADJ, LIGHTER,
-  BERTH, HOUSE_SEED, BUILD, LAND_PULL , TRICKLE} from "./data.js";
-import { offerFree, soldShare } from "./econ.js";
+  BERTH, HOUSE_SEED, BUILD, LAND_PULL, TRICKLE, LEARN, SALES_AVG } from "./data.js";
+import { want, offer, gotQ, gotPay, soldQ, soldRev, keepWorth } from "./econ.js";
 
 const CARGO = GOODS.map((g, i) => (g.cargo ? i : -1)).filter(i => i >= 0);
 const FUL = gi.FUL, HUL = gi.HUL, PRT = gi.PRT, CREW = si.CREW, YARD = si.YARD, PORT = si.PORT;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const arr = () => new Float64Array(G);
+const arr = () => new Float64Array(G), ids = () => new Int32Array(G).fill(-1);
 
 export const newHouse = () => ({ cash: 0, fund: 0, H: 0, bv: 0, slip: 0, slipv: 0, wear: 0, ships: 0, idle: 0, cps: 0, dep: {}, legs: [], rr: 0, util: 0, out: 0, prof: 0, hb: [], charter: 0, tons: 0 });
 
 function newLeg(a, b, rt) {
-  return { a, b, d: rt.d, pay: rt.pay, j: rt.j, way: [Array.from({ length: JUMPS - 1 }, arr), Array.from({ length: JUMPS - 1 }, arr)], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], cb: [arr(), arr()], n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
+  return { a, b, d: rt.d, pay: rt.pay, j: rt.j, way: [Array.from({ length: JUMPS - 1 }, arr), Array.from({ length: JUMPS - 1 }, arr)], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], pr: [arr(), arr()], sa: [arr(), arr()], oi: [ids(), ids()], bi: [ids(), ids()], fid: -1, n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
     hull: 0, lot: 0, subAcc: 0, flim: 0, mgv: [arr(), arr()], fbid: 0, fat: a, pb: [0, 0], pn: [0, 0], pu: [1, 1], oh: 0, ohd: [0, 0], wl: [0, 0], hf: 1, wt: 0, ask: 0, ships: 0, sub: 0, subBy: -1, subUntil: 0, vol: 0, pax: 0 };
 }
 
@@ -101,12 +101,12 @@ export function tradeBids(g) {
       for (let dir = 0; dir < 2; dir++) {
         const src = dir ? wb : wa, dst = dir ? wa : wb, duty = tollAt(g, dst, p), f = leg.f[dir], hold = leg.hold[dir], ohd = leg.ohd[dir]; let sum = 0, lines = 0;
         for (const k of CARGO) {
-          // the marine reckons what a cargo will fetch by the price at the far end, and never above the money it has seen spent on that good there shared over what it means to land
+          // the marine reckons what a cargo will fetch by what its own cargoes of it have been fetching at the far end (or, for a new line, by the price last paid there), and never above the money it has seen spent on that good there shared over what it means to land
           // It keeps in mind the size of each line it runs, and scales that with the margin. A line that pays is enlarged by three tenths of itself, or of the gap
           // to what the money seen at the far end would buy at cost, whichever is more: a marine brings what it can see will sell, and a new line starts the same way. What it orders this fortnight is that, less half of whatever
           // of its own still stands unsold at the far end: a full warehouse puts off an order, it does not end the line.
           let v = leg.n[dir][k];
-          const ps = src.pe[k], ok = !closed && src.off[k] > 0 && ps > 0, pd = Math.min(dst.seen[k] > 0.5 ? dst.pe[k] : Infinity, dst.dem[k] / (v + 1e-9));
+          const ps = src.pe[k], ok = !closed && src.off[k] > 0 && ps > 0, pd = Math.min(leg.pr[dir][k] > 0 ? leg.pr[dir][k] : dst.seen[k] > 0.5 ? dst.pe[k] : Infinity, dst.dem[k] / (v + 1e-9));
           const mg = ok ? (pd * (1 - duty) - ps - ohd) / ps : -1; leg.mgv[dir][k] = ok ? pd * (1 - duty) - ps : -Infinity;   // (and what a ton of it clears, for choosing what to load when ships are short)
           // never more than half again what is on sale at the near end (as much of it as the ports can load), or what the money seen at the far end would buy at cost
           const vmax = ok ? 1.5 * Math.min(src.off[k] / hf, dst.dem[k] / (ps + ohd)) : 0;
@@ -196,26 +196,31 @@ export function tradeBids(g) {
       for (let dir = 0; dir < 2; dir++) { const src = dir ? wb : wa, f = leg.f[dir]; for (const c of CARGO) need += f[c] * src.pe[c] * leg.ff * leg.hf; }
     }
     { let sent = 0; for (const leg of m.legs) sent += leg.ships; if (sent > 0) m.cps += 0.1 * (need / sent - m.cps); }   // what it takes to load a ship, one with another
-    const kk = need > 0.5 * m.cash ? 0.5 * m.cash / need : 1; let side = 0;
+    const kk = need > 0.5 * m.cash ? 0.5 * m.cash / need : 1, stretch = need > 0 ? 0.5 * m.cash / (need * kk) : 1; let side = 0;
     const fuelT = {}; for (const leg of m.legs) { const fs = Math.max(leg.ships, leg.plan); if (fs > 0) fuelT[leg.fat] = (fuelT[leg.fat] || 0) + FUEL_PER_JUMP * leg.d * SHIP * fs; }   // fuel for the next two fortnights of jumping, port by port
     for (const leg of m.legs) {
       const wa = W[leg.a], wb = W[leg.b];
       const pf = Math.min(leg.pu[0] ? wa.portFrac : LIGHTER, leg.pu[1] ? wb.portFrac : LIGHTER) * leg.ff * kk; leg.pfl = pf;
       for (let dir = 0; dir < 2; dir++) {
-        const src = dir ? wb : wa, dst = dir ? wa : wb, f = leg.f[dir], b = leg.bid[dir], cargo = leg.cargo[dir], hold = leg.hold[dir], sell = leg.sell[dir];
+        const src = dir ? wb : wa, dst = dir ? wa : wb, duty = tollAt(g, dst, p), f = leg.f[dir], b = leg.bid[dir], cargo = leg.cargo[dir], hold = leg.hold[dir], sell = leg.sell[dir];
         for (const c of CARGO) {
           // a cargo is a fortnight on the way for every jump of the run
           let come = cargo[c]; for (let s = 0; s < leg.j - 1; s++) { const x = leg.way[dir][s][c]; leg.way[dir][s][c] = come; come = x; }
           const q = come + hold[c]; sell[c] = q; cargo[c] = 0;
-          // a landed cargo is first asked at what the next load would cost landed; what stands unsold from the fortnight before is marked down a tenth each fortnight, but not below what the good has usually fetched there: it keeps, and the marine would sooner wait
-          if (q > 0) { const landed = src.pe[c] + leg.ohd[dir]; leg.cb[dir][c] = hold[c] > 0 && leg.cb[dir][c] > 0 ? Math.min(landed, Math.max(0.9 * leg.cb[dir][c], dst.pl[c])) : landed; offerFree(dst, c, q, leg.cb[dir][c]); } else leg.cb[dir][c] = 0;
-          const tons = f[c] * pf, money = tons * src.pe[c]; b[c] = money;
-          if (money > 0) { src.bid[c] += money; src.want[c] += tons; }   // cargo is bought at the market: the marine lays down what the load cost last time and takes what that buys
+          // A landed cargo is sold like any seller's goods: for no less than the marine reckons it will fetch here later, by its own sales on this line, less the wait behind what already stands unsold.
+          // (A first cargo goes by the price last paid here; where the good has never sold, the marine takes what it is offered and learns.)
+          const pr = leg.pr[dir], sa = leg.sa[dir]; leg.oi[dir][c] = -1;
+          if (q > 0) { if (!(pr[c] > 0)) pr[c] = dst.seen[c] > 0.5 ? dst.pe[c] : 0; if (!(sa[c] > 0)) sa[c] = q; leg.oi[dir][c] = offer(dst, c, q, keepWorth(pr[c], q, sa[c]), 1); }
+          else if (!(leg.n[dir][c] > 0)) pr[c] = sa[c] = 0;   // a line given up is forgotten
+          // Cargo is bought at the market. A ton is worth to the marine what it reckons it will fetch at the far end, less the toll there and the carrying: it pays no more than that,
+          // and brings money by what the load cost last time, as far as its purse stretches.
+          const tons = f[c] * pf, far = pr[c] > 0 ? pr[c] : dst.seen[c] > 0.5 ? dst.pe[c] : 0, lim = far > 0 ? far * (1 - duty) - leg.ohd[dir] : Infinity;
+          b[c] = tons * Math.min(lim, src.pe[c] * stretch); leg.bi[dir][c] = tons > 0 ? want(src, c, tons, b[c], lim, 1) : -1;
         }
       }
       // fuel, and port hands at both ends; a marine will not pay more for fuel than the run can bear, nor more to have a ton handled than to carry it
       { const fn = FUEL_PER_JUMP * leg.d * SHIP * Math.max(leg.ships, leg.plan), fw = W[leg.fat], T = fuelT[leg.fat] || 0;
-        leg.fbid = T > 0 ? Math.max(0, 2 * T - (m.dep[leg.fat] || 0)) * (fn / T) * Math.min(fw.pe[FUL], leg.flim) : 0; side += leg.fbid; }
+        leg.fq = T > 0 ? Math.max(0, 2 * T - (m.dep[leg.fat] || 0)) * (fn / T) : 0; leg.fbid = leg.fq * Math.min(fw.pe[FUL], leg.flim); side += leg.fbid; }
       const tons = leg.w[0] + leg.w[1] + leg.px[0] + leg.px[1];
       // The port charges every ship what the handling costs it. A line takes it only where that is less than working the cargo with its own boats would cost.
       for (let e = 0; e < 2; e++) { const pw = e ? wb : wa, use = tons > 0 && pw.pe[PRT] <= leg.run * BOATS; leg.pn[e] = tons; leg.pu[e] = use ? 1 : 0; pw.pcall += tons;
@@ -225,7 +230,7 @@ export function tradeBids(g) {
     const ks = side > 0.5 * m.cash ? 0.5 * m.cash / side : 1;
     for (const leg of m.legs) {
       const wa = W[leg.a], wb = W[leg.b];
-      const fw = W[leg.fat]; leg.fbid *= ks; if (leg.fbid > 0) { fw.bid[FUL] += leg.fbid; fw.want[FUL] += leg.fbid / fw.pe[FUL]; }
+      const fw = W[leg.fat]; leg.fbid *= ks; leg.fid = leg.fbid > 0 ? want(fw, FUL, leg.fq, leg.fbid, leg.flim, 1) : -1;
       for (let e = 0; e < 2; e++) leg.pb[e] *= ks;
     }
     // new ships are ordered at the empire's own yards and paid for ahead: the money goes into the yard's order book, and the ships come as they are built, at what they cost to build
@@ -268,13 +273,15 @@ export function tradeSettle(g) {
         for (const c of CARGO) {
           const q = sell[c];
           if (q > 0) {
-            if (dst.tr[c]) { const sq = q * soldShare(dst, c, leg.cb[dir][c]), rev = sq * dst.p[c], du = rev * duty; got += rev - du; const dp = g.pols[dst.pol]; dp.chest.cash += du; dst.imp[c] += sq; hold[c] = q - sq; tons += sq; }
-            else hold[c] = q;
+            const j = leg.oi[dir][c], sq = soldQ(dst, c, j), rev = soldRev(dst, c, j), du = rev * duty, pr = leg.pr[dir], sa = leg.sa[dir];
+            got += rev - du; g.pols[dst.pol].chest.cash += du; dst.imp[c] += sq; hold[c] = q - sq > 1e-9 * q ? q - sq : 0; tons += sq;
+            // the marine's books on this line: what the market here showed its goods would fetch, and how fast they move
+            const t = dst.ob[c]; if (t > 0) pr[c] = pr[c] > 0 ? pr[c] + (sq <= 0 && t < pr[c] ? 1 : LEARN * dst.obw[c]) * (t - pr[c]) : t; sa[c] += SALES_AVG * (sq - sa[c]);
           }
-          if (b[c] > 0 && src.tr[c]) { const pay = b[c], t = pay / src.p[c]; spent += pay; cargo[c] = t; src.exp[c] += t; }
+          { const i = leg.bi[dir][c], t = gotQ(src, c, i); if (t > 0) { spent += gotPay(src, c, i); cargo[c] = t; src.exp[c] += t; } }
         }
       }
-      const fw = W[leg.fat]; if (leg.fbid > 0 && fw.tr[FUL]) { const pay = leg.fbid; m.dep[leg.fat] = (m.dep[leg.fat] || 0) + pay / fw.p[FUL]; spent += pay; }
+      const fw = W[leg.fat]; if (leg.fid >= 0) { m.dep[leg.fat] = (m.dep[leg.fat] || 0) + gotQ(fw, FUL, leg.fid); spent += gotPay(fw, FUL, leg.fid); }
       if (leg.hull > 0) m.dep[leg.fat] = Math.max(0, (m.dep[leg.fat] || 0) - FUEL_PER_JUMP * leg.d * leg.hull);
       for (let e = 0; e < 2; e++) { const pw = e ? wb : wa; if (leg.pb[e] > 0 && pw.ph > 0) { const pay = leg.pb[e] * pw.ph, pf = pw.f[PORT]; spent += pay; pf.cash += pay; pf.rev += pay; } }
       leg.vol += 0.1 * (tons - leg.vol); tonsAll += tons;
