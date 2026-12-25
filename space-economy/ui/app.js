@@ -16,7 +16,7 @@ const GROUPS = [
 ];
 const PLOTS = { name: "Peasants on their own plots", col: "#7d8a6b" };
 const GROUP_OF = SECT.map(s => GROUPS.findIndex(gr => gr.ids.includes(s.id)));
-const EV_COL = { colony: "#e0a33a", abandon: "#6b7385", war: "#d9654f", blockade: "#d9654f", conquest: "#d9654f", revolt: "#d9654f", relief: "#6fbfa6", peace: "#6fbfa6", plague: "#c77fd0", blight: "#b7a56a", quake: "#b7a56a", boom: "#7fbf6a", strike: "#5fb3c9" };
+const EV_COL = { colony: "#e0a33a", outfit: "#e0a33a", abandon: "#6b7385", war: "#d9654f", blockade: "#d9654f", conquest: "#d9654f", revolt: "#d9654f", relief: "#6fbfa6", peace: "#6fbfa6", plague: "#c77fd0", blight: "#b7a56a", quake: "#b7a56a", boom: "#7fbf6a", strike: "#5fb3c9" };
 const MODES = [
   { id: "flags", name: "Flags" }, { id: "people", name: "People" }, { id: "living", name: "Living standard" }, { id: "wages", name: "Wages" },
   { id: "trade", name: "Trade" }, { id: "moves", name: "Migration" }, { id: "work", name: "Livelihood" }, { id: "price", name: "Prices" }, { id: "planet", name: "Planets" },

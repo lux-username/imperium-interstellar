@@ -32,6 +32,7 @@ function makeCore(g, c, taken) {
   // the scenario decides what the home world is like; the dice decide the rest of the map
   w.size = c.size || 8; w.atm = 6; w.hyd = 7; w.gas = true; w.cl = climate(w.atm); w.lsNeed = LS_NEED[w.cl];
   w.nat = yields(w, g.rng); const k = (w.size / 8) ** 2;
+  // an old home world has veins of everything, enough for the people and the fleet it starts with: it is growth that sends it looking for more
   w.nat.rare = Math.max(w.nat.rare, 1e8 * k * WORLD); w.nat.rad = Math.max(w.nat.rad, 1e6 * k * WORLD); w.nat.cry = Math.max(w.nat.cry, 5e6 * k * WORLD); w.nat.spice = Math.max(w.nat.spice, 5e7 * k * WORLD);
   w.nat.ore = Math.max(w.nat.ore, 5e11 * k * WORLD); w.nat.pet = Math.max(w.nat.pet, 2e10 * k * WORLD);
   w.mother = -1; w.core = true;

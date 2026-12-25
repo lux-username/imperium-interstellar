@@ -54,7 +54,7 @@ export function plan(w) {
     // materials are reckoned at what the firm paid for those it holds, and at the price it has come to expect for what it must still buy
     for (const [g, a] of sec.ins) cin += a * (f.inp[g] > 0 && f.pc[g] > 0 ? f.pc[g] : pe[g]);
     const va = (w.seen[sec.o] > 0.5 ? Math.min(pe[sec.o], w.pe[sec.o]) : pe[sec.o]) - cin, eff   /* a line plans on the lower of what its good usually fetches and what it fetches now */ = sec.scale ? Math.min(1, (Math.max(f.L, SMALL) / sec.scale) ** SCALE_EXP) : 1;
-    const y = sec.prod * eff * DT, kitP = sec.kit[0] * pe[MAC] + sec.kit[1] * pe[HVY], wref = f.L > 0 ? f.wage : w.wbar;
+    const y = sec.prod * eff * DT, kitP = sec.kit[0] * pe[MAC] + sec.kit[1] * pe[HVY], wref = f.wage > 0 ? f.wage : w.wbar;
     f.y = y; f.va = va; f.cin = cin; let mp;
     if (sec.nat) {
       const cap = w.nat[sec.nat] * DT * (w.shock[sec.id] || 1);
@@ -78,12 +78,16 @@ export function labour(w) {
   const land = w.nat.land, farmOut = F[FARM].q * TPY, freeLand = Math.max(0, land - farmOut);
   const plots = freeLand / (SUBS_LAND * NEED.FOOD);
   w.plotShare = pool.N > 0 ? Math.min(1, plots / pool.N) : (plots > 0 ? 1 : 0);
-  let sumV = 0, sumVW = 0;
+  let sumV = 0, sumVW = 0, living = 0; for (let g = 0; g < G; g++) living += 2 * w.needQ[g] * pe[g];
+  const fresh = pool.N * PART >= SMALL || !(w.wbar > 0) ? Math.min(w.wbar > 0 ? w.wbar : Infinity, 1.2 * living) : w.wbar;
   for (let s = 0; s < NS; s++) {
-    const f = F[s]; if (f.L <= 0 && f.Ld <= 0) { f.V = 0; continue; }
+    const f = F[s]; if (f.L <= 0 && f.wage > fresh) f.wage = fresh;
+    if (f.L <= 0 && f.Ld <= 0) { f.V = 0; continue; }
     if (f.L > 0 && f.L < 1e-6) { moveWorkers(f.hh, f.L, pool.hh, f.L); pool.N += f.L / PART; f.L = 0; }
-    if (f.wage <= 0) f.wage = w.wbar;
-    if (f.Ld > f.L && f.wage < w.wbar) f.wage = Math.min(w.wbar, Math.max(f.wage, f.avp));   // a line that wants hands posts no less than the going wage, if it can earn it
+    // A line with no hands posts afresh. Where there are people without a wage to take the places, it offers what a hand and one dependant need to live and a fifth over,
+    // if that is less than the going wage; it finds out soon enough if that will not fill them. (The going wage of a world where hardly anyone holds a job is no guide.)
+    if (f.wage <= 0) f.wage = fresh;
+    if (f.Ld > f.L && f.wage < w.wbar && f.short) f.wage = Math.min(w.wbar, Math.max(f.wage, f.avp));   // a line that could not fill its places posts no less than the going wage, if it can earn it
     const per = f.wage + (s === CREW ? f.wage : f.y * f.cin), aff = f.acct.cash / per;
     let target = Math.min(f.Ld, aff);
     if (f.L > target) {
@@ -115,7 +119,8 @@ export function labour(w) {
   const queue = Math.max(0, pool.N * PART * w.plotShare);   // peasants on plots, who would take a place that pays more than the plot
   for (let s = 0; s < NS; s++) {
     const f = F[s]; if (f.L <= 0 && f.Ld <= 0) continue;
-    if (f.V > 1e-9 * (f.Ld + 1)) {
+    f.short = f.V > 1e-9 * (f.Ld + 1);
+    if (f.short) {
       if (f.wage < f.avp) f.wage = Math.min(f.avp, f.wage * Math.pow(f.avp / f.wage, WAGE_ADJ * Math.min(1, f.V / HIRE / Math.max(f.Ld, 1e-9))));   // it closes up to a tenth of the gap to what a hand earns, so the work that is worth most bids most
       if (f.wage < plotVal && w.plotShare > 0.5 && f.avp > plotVal) f.wage = Math.min(f.avp, 1.05 * plotVal);   // where most can live off the land, a line that wants hands offers what a plot is worth, if it can earn it
     }

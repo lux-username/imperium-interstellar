@@ -4,7 +4,7 @@
 // Its chest is its own, filled by tolls and by what its merchant marine and its ports clear, and by nothing else: it lays no tax on the ground.
 // Whatever it wants it buys at market like anyone else, or pays someone to do. What it has no use for it hands to the court of its capital.
 import { G, NS, SECT, gi, si, TPY, DT, RHO, DEPREC, SHIFT, SCALE_EXP, PART, OWN_SHARE, STATE_SPEND, WORK_CAP, BUILD, NEED, COMFORT, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, LIGHTER, BERTH,
-  COLONY_MIN, COLONY_MAX, SITE_SHY, COLONY_HOLD, SUBSIDY_YEARS, SUBSIDY_HULL, DUTY, DEFENCE, DEFENCE_WAR, DEFENCE_PEACE, WARSHIP, WARSHIP_CREW, WARSHIP_ARMS, CORVETTE, LINE, STATION, SHIP_NAMES, SHIP, WORLD, HUNGER_YEARS, HUNGER_WAR, YARD_FIRST, BATTLE_LOSS, SIEGE_RATE, TRUCE_YEARS, REVOLT, AUTARKY, EVENT_RATE , SMALL} from "./data.js";
+  COLONY_MIN, COLONY_MAX, SITE_SHY, OUTFIT_WAIT, COLONY_HOLD, SUBSIDY_YEARS, SUBSIDY_HULL, DUTY, DEFENCE, DEFENCE_WAR, DEFENCE_PEACE, WARSHIP, WARSHIP_CREW, WARSHIP_ARMS, CORVETTE, LINE, STATION, SHIP_NAMES, SHIP, WORLD, HUNGER_YEARS, HUNGER_WAR, YARD_FIRST, BATTLE_LOSS, SIEGE_RATE, TRUCE_YEARS, REVOLT, AUTARKY, EVENT_RATE , SMALL} from "./data.js";
 import { openWorld, popOf, offerFree, moneyOf } from "./econ.js";
 import { newHouse, linkWorlds, routeTo, purse, addShips, whole } from "./trade.js";
 
@@ -189,14 +189,21 @@ function kitFor(g, cw, mw, n) {
   // workplaces by line for n settlers, and the goods that makes
   const workers = n * PART, lines = [];
   let staple = null, bestV = 0;
-  for (const [id, nat] of STAPLES) { const s = SECT[si[id]], v = worth(g, mw, cw, s, nat); if (v > bestV) { bestV = v; staple = id; } }
+  for (const [id, nat] of (cw.on ? SCARCE : STAPLES)) { if (cw.on && !unworked(cw, id, nat)) continue; const s = SECT[si[id]], v = worth(g, mw, cw, s, nat); if (v > bestV) { bestV = v; staple = id; } }
   // plant for about a third of the hands; the rest begin on plots where there is land, and find work as the colony builds
   // where the air is free and there is land, plant for about a third of the hands: the rest begin on plots and find work as the colony builds.
   // where air must be bought, every hand needs a wage from the first day.
   // the waterworks is sized to what the settlers drink and their hydroponics take, with a fifth to spare, as far as the world's water allows
   const ws = SECT[si.WATR], wcap = cw.nat.water, wq = 1.2 * n * (NEED.WAT + (cw.nat.land > 0 ? 0 : (SECT[si.HYD].ins.find(([k]) => k === gi.WAT) || [0, 0])[1] * (NEED.FOOD + COMFORT.FOOD)));
   const wsh = wcap > 0 ? -wcap / ws.prod * Math.log(1 - Math.min(0.9, wq / wcap)) / workers : 0;
-  if (cw.lsNeed <= 0) lines.push(["FARM", 0.1], ["WATR", wsh], ["BASM", 0.03], ["SERV", 0.05], ["PORT", 0.005]);
+  if (cw.on) {
+    // a working party for a deposit on a world the empire already holds: hands and plant for that one line, and for the air they will breathe
+    if (!staple) return { lines, need: new Float64Array(G), staple, lsIn: new Float64Array(G), mat: [], nMax: 0, own: true };
+    let lsShare = 0;
+    if (cw.lsNeed > 0) { const ls = SECT[si.LIFE]; lsShare = Math.min(0.5, 1.2 * n * cw.lsNeed / (ls.prod * Math.min(1, (Math.max(cw.f[si.LIFE].L, SMALL) / ls.scale) ** SCALE_EXP)) / workers); lines.push(["LIFE", lsShare]); }
+    lines.push([staple, 1 - lsShare]);
+  }
+  else if (cw.lsNeed <= 0) lines.push(["FARM", 0.1], ["WATR", wsh], ["BASM", 0.03], ["SERV", 0.05], ["PORT", 0.005]);
   else {
     // the life-support works are sized to make all the air the settlers breathe, at what a works of that size really turns out, with a fifth to spare
     const ls = SECT[si.LIFE]; let h = n * cw.lsNeed / ls.prod; for (let i = 0; i < 20; i++) h = n * cw.lsNeed / (ls.prod * Math.min(1, (Math.max(h, SMALL) / ls.scale) ** SCALE_EXP));
@@ -208,8 +215,9 @@ function kitFor(g, cw, mw, n) {
   // Where the air is free the rest of the settlers start on plots; where it is not, the whole expedition is cut to the size of its market.
   let nMax = wcap > 0 ? 0.9 * wcap / (wq / n) : 0;   // no more settlers than the world's water will serve
   if (staple) {
-    const sec = SECT[si[staple]], capH = 0.25 * (mw.dem[sec.o] / Math.max(mw.pe[sec.o], 1e-9)) / (sec.prod * DT);
-    if (cw.lsNeed <= 0) lines.push([staple, Math.min(0.1, capH / workers)]);
+    const sec = SECT[si[staple]], mk = marketFor(g, mw, sec.o), capH = 0.25 * (mk.dem[sec.o] / Math.max(mk.pe[sec.o], 1e-9)) / (sec.prod * DT);
+    if (cw.on) nMax = capH / (lines[lines.length - 1][1] * PART);
+    else if (cw.lsNeed <= 0) lines.push([staple, Math.min(0.1, capH / workers)]);
     else nMax = capH / (lines[lines.length - 1][1] * PART);
   }
   const need = new Float64Array(G);
@@ -221,7 +229,7 @@ function kitFor(g, cw, mw, n) {
   const mat = [];
   for (const [id, sh] of lines) { if (id === "LIFE") continue; const s = SECT[si[id]], L = sh * workers, q = s.prod * DT * (s.scale ? Math.min(1, (Math.max(L, SMALL) / s.scale) ** SCALE_EXP) : 1) * L * 13;
     for (const [k, a] of s.ins) if (k !== gi.WAT) { mat.push([id, k, a * q]); need[k] += a * q; } }
-  return { lines, need, staple, lsIn, mat, nMax };
+  return { lines, need, staple, lsIn, mat, nMax, own: !!cw.on };
 }
 // what the marine's ships cost to keep a fortnight, a ton of hull, on a run that burns d parsecs a fortnight
 function shipCost(g, p, d, fw) {
@@ -229,26 +237,41 @@ function shipCost(g, p, d, fw) {
   return CREW_PER_TON * (hw.f[CREW].wage || hw.wbar) + (1 / SHIP_LIFE + RHO) * DT * (m.pH > 0 ? m.pH : hw.pe[HUL]) + FUEL_PER_JUMP * d * fw.pe[FUL];
 }
 // what a deposit or a stretch of land is worth to the empire: what it could yield at the prices of the world the expedition sails from, but no more than a fifth of what that world spends on the good in a year
-function worth(g, mw, cw, s, nat) {
-  const cap = cw.nat[nat] || 0; if (cap <= 0) return 0;
+function worth(g, mw, cw, s, nat, hands = Infinity) {
+  const cap = Math.min(cw.nat[nat] || 0, hands * s.prod); if (cap <= 0) return 0;   // (no more than the hands sent could dig)
   const rt = routeTo(g, mw, cw); if (!rt) return 0;
-  // what it costs the marine to carry a ton that far
-  const haul = shipCost(g, g.pols[mw.pol], rt.d, mw) / rt.pay;
-  // worth nothing unless the good is dear enough at home to pay for making it there and carrying it back
-  const net = mw.pe[s.o] - 2 * haul; return net > 0 ? Math.min(cap * net, 0.2 * mw.dem[s.o] * TPY * net / mw.pe[s.o]) : 0;
+  // what it costs the marine to carry a ton to where it will be sold
+  const mk = marketFor(g, mw, s.o), far = mk === mw ? rt.j : Math.max(1, Math.ceil(g.map.D[cw.i * g.worlds.length + mk.i] / REACH));
+  const haul = shipCost(g, g.pols[mw.pol], rt.d, mk) / (rt.pay * rt.j) * far;
+  // worth nothing unless the good is dear enough there to pay for making it and carrying it back
+  const net = mk.pe[s.o] - 2 * haul; return net > 0 ? Math.min(cap * net, 0.2 * mk.dem[s.o] * TPY * net / mk.pe[s.o]) : 0;
 }
+// An empire reckons what a good is worth at its capital, where most of it will be sold, unless the world the expedition sails from buys more of it.
+function marketFor(g, mw, o) { const hw = g.worlds[g.pols[mw.pol].cap]; return hw.on && hw.dem[o] > mw.dem[o] ? hw : mw; }
+// the scarce goods an empire will send a working party for, and whether a deposit lies unworked
+const SCARCE = STAPLES.slice(0, 4), unworked = (cw, id, nat) => cw.nat[nat] > 0 && cw.f[si[id]].L < SMALL;
 // the hull an expedition of n settlers needs for its kit and its people over d parsecs, per settler
 function hullPerHead(kit, n, rt) { let tons = 0; for (let k = 0; k < G; k++) tons += kit.need[k]; return (tons + n * BERTH) / rt.pay / n; }
 function pickTarget(g, w) {
   const W = g.worlds, n = W.length, D = g.map.D; let best = null, bs = 0, short = false;
   for (const c of W) {
-    if (c.on || c.claimed) continue;
-    if (c.failedAt !== undefined && g.t - c.failedAt < SITE_SHY * TPY) continue;   // nobody goes back to a world where a settlement died within living memory
+    if (c.claimed || c === w) continue;
+    // a world of the empire's own with a scarce deposit nobody is working is a place to send a working party (not twice in twenty years)
+    const own = c.on && c.pol === w.pol && !c.core; if (c.on && (!own || g.t - (c.outfitAt === undefined ? -1e9 : c.outfitAt) < OUTFIT_WAIT * TPY)) continue;
+    if (!own && c.failedAt !== undefined && g.t - c.failedAt < SITE_SHY * TPY) continue;   // nobody goes back to a world where a settlement died within living memory
     const rt = routeTo(g, w, c); if (!rt) continue; const d = rt.P;
-    if (0.9 * c.nat.water < 1.2 * COLONY_MIN * NEED.WAT) continue;   // nobody plants a settlement where there is not the water for the smallest one
-    let v = worth(g, w, c, SECT[si.FARM], "land");
-    for (const [id, nat] of STAPLES) v += worth(g, w, c, SECT[si[id]], nat);
-    v *= (0.5 + g.rng()) / (d * (1 + 10 * c.lsNeed) * (1 + 3 * (c.failed || 0)));   // a world where air must be made is worth less, and so is one where settlements have already died
+    if (!own && 0.9 * c.nat.water < 1.2 * COLONY_MIN * NEED.WAT) continue;   // nobody plants a settlement where there is not the water for the smallest one
+    let v = own ? 0 : worth(g, w, c, SECT[si.FARM], "land");
+    for (const [id, nat] of (own ? SCARCE : STAPLES)) if (!own || unworked(c, id, nat)) v += worth(g, w, c, SECT[si[id]], nat);
+    if (v <= 0) continue;
+    // A settlement that must make its air lives by the ship the chest promises it. No empire plants one unless the one staple its people are sent to work would,
+    // with the hands a first settlement can spare for it, send home in a year more than that ship costs and those hands would earn at the capital.
+    if (!own && c.lsNeed > 0) {
+      const hw = W[g.pols[w.pol].cap], hands = 0.5 * COLONY_MAX * PART; let top = 0;
+      for (const [id, nat] of STAPLES) top = Math.max(top, worth(g, w, c, SECT[si[id]], nat, hands));
+      if (top < SUBSIDY_HULL * shipCost(g, g.pols[w.pol], rt.d, hw) * TPY + hands * hw.wbar * TPY) continue;
+    }
+    v *= (0.5 + g.rng()) / (d * (1 + 3 * (c.failed || 0)));   // a world where settlements have already died is worth less
     // and no expedition is planned that the ships there are could not carry
     if (v > bs) { const k0 = kitFor(g, c, w, COLONY_MAX), emp = g.pols[w.pol];
       if (k0.nMax >= COLONY_MIN && 0.8 * emp.mer.H / hullPerHead(k0, COLONY_MAX, rt) >= COLONY_MIN) { bs = v; best = c; }
@@ -260,21 +283,23 @@ function pickTarget(g, w) {
 function plantColony(g, mw, cw, n, kit, scale) {
   const emp = g.pols[mw.pol], chest = emp.chest, p0 = popOf(mw), perHead = (mw.pool.hh.m + mw.own.hh.m + mw.f.reduce((s, f) => s + f.hh.m, 0)) / p0;
   cw.mother = mw.i; cw.pol = mw.pol; cw.claimed = false; settle(g, cw); emp.lastCol = g.t;
-  cw.pe.set(mw.pe); cw.pl.set(mw.pl); cw.p.set(mw.p); cw.wbar = mw.wbar;
+  // the settlers are hired at the going wage of the capital, or of the world they sail from if that is less
+  const hw = g.worlds[emp.cap], w0 = hw.on && hw.wbar > 0 ? Math.min(mw.wbar, hw.wbar) : mw.wbar;
+  cw.pe.set(mw.pe); cw.pl.set(mw.pl); cw.p.set(mw.p); cw.wbar = w0;
   const workers = n * PART;
-  for (const [id, sh] of kit.lines) { const f = cw.f[si[id]], s = SECT[si[id]]; f.K = sh * workers; f.bv = f.K * (s.kit[0] * mw.pe[MAC] + s.kit[1] * mw.pe[HVY]); f.wage = mw.wbar; f.rr = RHO; }
+  for (const [id, sh] of kit.lines) { const f = cw.f[si[id]], s = SECT[si[id]]; f.K = sh * workers; f.bv = f.K * (s.kit[0] * mw.pe[MAC] + s.kit[1] * mw.pe[HVY]); f.wage = w0; f.rr = RHO; }
   // the settlers and their purses leave the unemployed of the world they sail from; the empire sends money with them for the first owners and the colony's government
   const pm = mw.pool.hh.m * n / mw.pool.N; mw.pool.N -= n; mw.pool.hh.m -= pm;
   cw.pool.N = n * (1 - OWN_SHARE); cw.own.N = n * OWN_SHARE; cw.pool.hh.m = pm * (1 - OWN_SHARE); cw.own.hh.m = pm * OWN_SHARE;
   // about two years of the colony's wages, half of it for the lines' first season, the rest for the first owners and the colony's chest
-  let grant = Math.min(0.2 * chest.cash, Math.max(n * perHead * 2, n * PART * mw.wbar * TPY * 2)); chest.cash -= grant;
+  let grant = Math.min(0.2 * chest.cash, Math.max(n * perHead * 2, n * PART * w0 * TPY * 2)); chest.cash -= grant;
   // the settlers land as the hands of the lines they came to work, and each line starts with half a year's wages out of the state's grant (no more than half of it)
-  let bill = 0; for (const [id] of kit.lines) bill += cw.f[si[id]].K * mw.wbar * 13;
+  let bill = 0; for (const [id] of kit.lines) bill += cw.f[si[id]].K * w0 * 13;
   const kw = bill > 0 ? Math.min(1, 0.5 * grant / bill) : 0;
   for (const [id] of kit.lines) {
     const f = cw.f[si[id]], sec = SECT[si[id]], L = Math.min(f.K, cw.pool.N * PART), mv = cw.pool.hh.m * (L / PART) / cw.pool.N;
     cw.pool.hh.m -= mv; f.hh.m += mv; cw.pool.N -= L / PART; f.L = L; f.Ld = L;
-    f.cash += f.K * mw.wbar * 13 * kw; grant -= f.K * mw.wbar * 13 * kw;
+    f.cash += f.K * w0 * 13 * kw; grant -= f.K * w0 * 13 * kw;
     const q = sec.prod * DT * (sec.scale ? Math.min(1, (Math.max(L, SMALL) / sec.scale) ** SCALE_EXP) : 1) * L; f.sal = q; f.q = q;   // and reckons on selling what it makes until the market says otherwise
   }
   for (const [id, k, tons] of kit.mat) { const f = cw.f[si[id]]; f.inp[k] += tons * scale; f.pc[k] = mw.pe[k]; }
@@ -284,7 +309,7 @@ function plantColony(g, mw, cw, n, kit, scale) {
     // air is sold from the first day at what it costs to make there
     const ls = SECT[si.LIFE], lf = cw.f[si.LIFE]; let cin = 0;
     for (const [k, a] of ls.ins) { lf.inp[k] = kit.lsIn[k] * scale; lf.pc[k] = mw.pe[k]; cin += a * cw.pe[k]; }
-    const eff = Math.min(1, (Math.max(lf.L, SMALL) / ls.scale) ** SCALE_EXP), p = 1.3 * (cin + mw.wbar / (ls.prod * eff * DT)); cw.pe[LS] = p; cw.pl[LS] = p; cw.p[LS] = p;
+    const eff = Math.min(1, (Math.max(lf.L, SMALL) / ls.scale) ** SCALE_EXP), p = 1.3 * (cin + w0 / (ls.prod * eff * DT)); cw.pe[LS] = p; cw.pl[LS] = p; cw.p[LS] = p;
     // the works is run in on the voyage: it lands with two months of air in its tanks, made from its own stores
     let q0 = 4 * lf.q; for (const [k, a] of ls.ins) q0 = Math.min(q0, lf.inp[k] / a);
     if (q0 > 0) { for (const [k, a] of ls.ins) lf.inp[k] -= a * q0; lf.out += q0; }
@@ -295,6 +320,25 @@ function plantColony(g, mw, cw, n, kit, scale) {
   { let leg = null, big = 0; for (const l of emp.mer.legs) { if (l.a !== cw.i && l.b !== cw.i) continue; const o = g.worlds[l.a === cw.i ? l.b : l.a]; if (o.pol === cw.pol && o.pop > big) { big = o.pop; leg = l; } }
     if (leg) { leg.sub = SUBSIDY_HULL; leg.subUntil = g.t + SUBSIDY_YEARS * TPY; } }
   say(g, "colony", cw.i, `The ${emp.name} plants a colony from ${mw.name} of ${n < 1000 ? Math.round(n / 10) * 10 : Math.round(n / 100) / 10 + " thousand"} on ${cw.name}` + (kit.staple ? ` (${SECT[si[kit.staple]].name.toLowerCase()})` : ""));
+}
+// A working party lands on a world the empire already holds: the hands, the plant, half a year of wages and of materials for one line of work, and the air works enlarged for them.
+function outfit(g, mw, cw, n, kit, scale) {
+  const emp = g.pols[mw.pol], chest = emp.chest, workers = n * PART; cw.claimed = false; cw.outfitAt = g.t; emp.lastCol = g.t;
+  const pm = mw.pool.hh.m * n / mw.pool.N; mw.pool.N -= n; mw.pool.hh.m -= pm;
+  const hw = g.worlds[emp.cap], w0 = hw.on && hw.wbar > 0 ? Math.min(mw.wbar, hw.wbar) : mw.wbar;
+  let grant = Math.min(0.2 * chest.cash, workers * w0 * TPY), left = n, lm = pm; chest.cash -= grant;
+  for (const [id, sh] of kit.lines) {
+    const f = cw.f[si[id]], sec = SECT[si[id]], K = sh * workers, heads = K / PART, mv = pm * heads / n;
+    f.K += K; f.bv += K * (sec.kit[0] * mw.pe[MAC] + sec.kit[1] * mw.pe[HVY]); if (!(f.L > 0)) { f.wage = w0; f.out = 0; } if (!(f.rr > RHO)) f.rr = RHO;   // (a works that stood empty starts afresh: old stock nobody bought is written off)
+    f.hh.m += mv; lm -= mv; f.L += K; f.Ld = f.L; left -= heads;
+    const c = Math.min(grant, K * w0 * 13); f.cash += c; grant -= c;
+  }
+  cw.pool.N += Math.max(0, left); cw.pool.hh.m += lm; cw.st.cash += grant;
+  for (const [id, k, tons] of kit.mat) { const f = cw.f[si[id]]; f.inp[k] += tons * scale; if (!(f.pc[k] > 0)) f.pc[k] = mw.pe[k]; }
+  if (cw.lsNeed > 0) { const lf = cw.f[si.LIFE]; for (const [k] of SECT[si.LIFE].ins) { lf.inp[k] += kit.lsIn[k] * scale; if (!(lf.pc[k] > 0)) lf.pc[k] = mw.pe[k]; } }
+  for (const k of [FOOD, BAS]) { cw.st.store[k] += kit.need[k] * scale; cw.st.rate[k] = cw.st.store[k] / TPY; }
+  cw.pop = popOf(cw);
+  say(g, "outfit", cw.i, `The ${emp.name} sends ${n < 1000 ? Math.round(n / 10) * 10 : Math.round(n / 100) / 10 + " thousand"} from ${mw.name} to open ${SECT[si[kit.staple]].name.toLowerCase()} on ${cw.name}`);
 }
 // a daughter colony already standing when the story opens
 export function firstDaughter(g, mw, n) {
@@ -313,12 +357,12 @@ function colonise(g, w) {
     w.col = { target: c.i, kit, need: kit.need, have: new Float64Array(G), since: g.t, n: n0 };
     return;
   }
-  const c = w.col, cw = g.worlds[c.target], rt = routeTo(g, w, cw);
+  const c = w.col, cw = g.worlds[c.target], rt = routeTo(g, w, cw), lost = c.kit.own ? !cw.on || cw.pol !== w.pol : cw.on;   // (the world a working party was meant for is no longer the empire's)
   // the ships are a fortnight on the way for every jump: the colony is planted when they land
-  if (c.sail) { if (g.t < c.sail.at) return; const n = Math.min(c.sail.n, 0.5 * w.pool.N); if (n > 0) plantColony(g, w, cw, n, c.kit, c.sail.scale * n / c.sail.n); else cw.claimed = false; w.col = null; w.colWait = g.t + 3 * TPY; return; }
+  if (c.sail) { if (g.t < c.sail.at) return; const n = Math.min(c.sail.n, 0.5 * w.pool.N); if (n > 0 && !lost) (c.kit.own ? outfit : plantColony)(g, w, cw, n, c.kit, c.sail.scale * n / c.sail.n); else cw.claimed = false; w.col = null; w.colWait = g.t + 3 * TPY; return; }
   let fill = 1, tons = 0; for (let k = 0; k < G; k++) if (c.need[k] > 0) { fill = Math.min(fill, c.have[k] / c.need[k]); tons += c.need[k]; }
   // an expedition that has not sailed in fifteen years is given up, and its stores sold off
-  if (g.t - c.since > 15 * TPY || !rt) {   // or whose way there has been lost
+  if (g.t - c.since > 15 * TPY || !rt || lost) {   // or whose way there has been lost
   for (let k = 0; k < G; k++) if (c.have[k] > 0) { w.st.store[k] += c.have[k]; w.st.rate[k] = w.st.store[k] / TPY; } cw.claimed = false; w.col = null; w.colWait = g.t + 5 * TPY; return; }
   if (fill < 0.1) return;
   // sail with what is ready once it would make at least the smallest expedition, or once all is ready; the chest pays the marine for the ships
@@ -330,7 +374,7 @@ function colonise(g, w) {
   // what was bought and not sent is sold back through the state's stores
   for (let k = 0; k < G; k++) if (c.have[k] > 0) { w.st.store[k] += c.have[k]; w.st.rate[k] = w.st.store[k] / TPY; c.have[k] = 0; }
   if (rt.j > 1) { c.sail = { at: g.t + rt.j - 1, n, scale }; c.need = new Float64Array(G); return; }
-  plantColony(g, w, cw, n, c.kit, scale); w.col = null; w.colWait = g.t + 3 * TPY;
+  (c.kit.own ? outfit : plantColony)(g, w, cw, n, c.kit, scale); w.col = null; w.colWait = g.t + 3 * TPY;
 }
 
 // ---------- war ----------
@@ -459,7 +503,8 @@ function fortune(g, w) {
     w.shock[line] = cut; w.fx.push({ until: g.t + yrs * TPY, kind: "blight", line });
     say(g, "blight", w.i, `Blight on ${w.name}: ${line === "FARM" ? "harvests" : "the hydroponics halls"} yield ${Math.round(cut * 100)}% for ${yrs} year${yrs > 1 ? "s" : ""}`);
   } else if (x < (R.plague + R.blight + R.strike) * DT) {
-    const [id, nat] = r.pick(STAPLES.slice(0, 5)), add = WORLD * (id === "PETR" ? r.logu(1e8, 5e9) : id === "SPIC" ? (w.cl < 2 ? r.logu(3e6, 5e7) : 0) : r.logu(1e6, 5e7));
+    // a strike is more of what the world is already known for: new ground beside the old workings (petrochemicals alone turn up anywhere)
+    const [id, nat] = r.pick(STAPLES.slice(0, 5)), add = id === "PETR" ? WORLD * r.logu(1e8, 5e9) : (w.nat[nat] || 0) * (0.2 + 0.8 * r());
     if (add <= 0) return; w.nat[nat] = (w.nat[nat] || 0) + add;
     say(g, "strike", w.i, `A strike on ${w.name}: new ${SECT[si[id]].name.toLowerCase()} are opened`);
   } else if (x < (R.plague + R.blight + R.strike + R.boom) * DT) {

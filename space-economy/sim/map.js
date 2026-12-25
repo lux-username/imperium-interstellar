@@ -1,5 +1,5 @@
 // The map: worlds rolled with the book's dice (size, atmosphere, water), and what each planet can yield.
-import { LS_NEED, WORLD } from "./data.js";
+import { LS_NEED, WORLD, RICH } from "./data.js";
 
 const SYL_A = ["a", "e", "i", "o", "u", "ae", "ia", "ou", "y"], SYL_C = ["b", "c", "d", "f", "g", "h", "k", "l", "m", "n", "p", "r", "s", "t", "v", "z", "th", "sh", "dr", "kr", "st", "nd", "ll", "rn", "x"];
 function name(r) {
@@ -27,11 +27,12 @@ export function yields(w, r) {
     land: 5e9 * k * fert * bio,                                          // feeds 10 billion on a size 8, water 7 garden, before WORLD shrinks it
     water: 4e12 * k * (h + (w.size > 0 ? 0.02 : 0.005)) / 7,
     ore: w.size > 0 ? 5e11 * k * r.logu(0.2, 3) : 4e9 * r.logu(0.2, 3),
-    rare: r() < 0.45 ? r.logu(1e6, 1e8) : 0,
-    rad: r() < 0.3 ? r.logu(1e4, 2e6) : 0,
-    cry: r() < 0.3 ? r.logu(1e5, 1e7) : 0,
+    // rare metals, radioactives and crystals lie in a few places only, and richly there: about one world in eight or ten has each
+    rare: r() < RICH.rare ? r.logu(1e7, 1e8) : 0,
+    rad: r() < RICH.rad ? r.logu(1e5, 2e6) : 0,
+    cry: r() < RICH.cry ? r.logu(3e5, 1e7) : 0,
     pet: 2e10 * k * fert * bio * r.logu(0.3, 2) + (w.atm >= 10 ? r.logu(2e8, 3e9) : 0) + (r() < 0.25 ? r.logu(1e7, 1e9) : 0),
-    spice: bio > 0 && r() < 0.4 ? r.logu(3e6, 1e8) * bio : 0,
+    spice: bio > 0 && r() < RICH.spice ? r.logu(1e7, 1e8) * bio : 0,   // and the plants worth shipping grow on few living worlds
   };
   nat.fibre = nat.land * 0.6;
   for (const k in nat) nat[k] *= WORLD;   // (the figures above are for worlds of the size the rules were first written for)

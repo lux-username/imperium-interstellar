@@ -64,6 +64,8 @@ export const NS = SECT.length;
 // and how much its empire can build, all shrink together. Ships do not shrink, so a smaller economy is one with fewer of them.
 export const WORLD = 0.001;
 SECT.forEach(s => { if (s.scale) s.scale = Math.max(1, s.scale * WORLD); });
+// Share of worlds with a deposit of each of the scarce goods (of living worlds, for spice). (invented)
+export const RICH = { rare: 0.1, rad: 0.07, cry: 0.07, spice: 0.15 };
 export const SMALL = Math.max(1, 100 * WORLD);   // a works is never reckoned less efficient than one of this many hands
 export const TRICKLE = 1e-3 * WORLD;              // tons a fortnight below which a trade line is dropped
 export const si = {}; SECT.forEach((s, i) => (si[s.id] = i));
@@ -120,6 +122,7 @@ export const BERTH = 0.5;          // hold tons per migrant
 export const HOUSE_SEED = 0.002;   // share of the chest that will back a first ship where an empire has none
 
 // ---------- states ----------
+export const OUTFIT_WAIT = 20;     // years before an empire sends a second working party to the same world (invented)
 export const SITE_SHY = 60;        // years before anyone plants again a world where a settlement died (invented)
 export const COLONY_MIN = 200;    // smallest expedition
 export const COLONY_MAX = 2000;  // largest expedition
