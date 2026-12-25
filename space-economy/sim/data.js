@@ -79,7 +79,7 @@ export const PART = 0.5;           // workers per person
 export const NEED = { FOOD: 0.4, WAT: 20, BAS: 0.05 };              // plus life support by atmosphere, below
 export const LS_NEED = [0, 0.03, 0.3];                             // breathable, tainted or thin, hostile
 export const COMFORT = { FOOD: 0.15, BAS: 0.4, ELE: 0.02, MED: 0.004, SVC: 0.08, HVY: 0.2, PET: 0.2 };
-export const LUXURY = { SVC: 0.55, SPI: 0.12, CRY: 0.04, ELE: 0.08, BAS: 0.1, MED: 0.06, FOOD: 0.05 }; // shares of what is left
+export const LUXURY = { SVC: 0.3, SPI: 0.14, CRY: 0.05, ELE: 0.15, BAS: 0.2, MED: 0.08, FOOD: 0.08 }; // shares of what is left
 export const SPEND = 0.25;         // share of its money a household spends in a fortnight when not pressed
 export const OWN_SHARE = 0.02;     // owners' households as a share of the first people of a world
 export const SAVE = 0.3;           // share of owners' spending that goes into new plant when plant pays
@@ -97,6 +97,7 @@ export const DIE_BASE = 0.02;      // yearly deaths scale: rate = DIE_BASE * s /
 
 // ---------- work ----------
 export const QUIT = 0.03;          // share of people who can train into new work per fortnight: of a line's hands (times the rise on offer), of the unemployed and of the peasants
+export const WAGE_STEP = 0.05;     // the most a works with hands changes its posted pay in a fortnight, up or down (Lukas: 5%, or maybe even 10%)
 export const WAGE_ADJ = 0.1;       // how fast posted pay moves with unfilled places or idle hands
 export const LAYOFF = 0.15;        // share of unwanted hands let go per fortnight
 export const HIRE = 0.3;           // share of wanted places a line opens per fortnight

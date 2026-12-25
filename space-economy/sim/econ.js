@@ -1,6 +1,6 @@
 // One world's economy for one fortnight: work, wages, bids, the market, production, payouts, people.
 // Money only ever moves between holders; nothing is created or destroyed here.
-import { G, gi, SECT, NS, si, TPY, DT, SCALE_EXP, DEPREC, PART, NEED, COMFORT, LUXURY, SPEND, OWN_SHARE, SAVE, RHO, SUBS_LAND, TAX,
+import { G, gi, SECT, NS, si, TPY, DT, SCALE_EXP, DEPREC, PART, NEED, COMFORT, LUXURY, SPEND, OWN_SHARE, SAVE, RHO, WAGE_STEP, SUBS_LAND, TAX,
   STATE_SPEND, GROW_MAX, LEAVE_NEED, LEAVE_COMF, DIE_BASE, QUIT, WAGE_ADJ, LAYOFF, HIRE, EXPECT, PANTRY, WORK_CAP, RELEASE, STOCK_TICKS, PLANT_SPREAD, BUILD, BIRTH_COMF, SHIFT , SMALL} from "./data.js";
 
 const FOOD = gi.FOOD, WAT = gi.WAT, LS = gi.LS, MAC = gi.MAC, HVY = gi.HVY, SVC = gi.SVC, PRT = gi.PRT, BAS = gi.BAS, ARM = gi.ARM;
@@ -81,7 +81,7 @@ export function labour(w) {
   let sumV = 0, sumVW = 0, living = 0; for (let g = 0; g < G; g++) living += 2 * w.needQ[g] * pe[g];
   const fresh = pool.N * PART >= SMALL || !(w.wbar > 0) ? Math.min(w.wbar > 0 ? w.wbar : Infinity, 1.2 * living) : w.wbar;
   for (let s = 0; s < NS; s++) {
-    const f = F[s]; if (f.L <= 0 && f.wage > fresh) f.wage = fresh;
+    const f = F[s]; f.w0 = f.L > 0 ? f.wage : 0; if (f.L <= 0 && f.wage > fresh) f.wage = fresh;
     if (f.L <= 0 && f.Ld <= 0) { f.V = 0; continue; }
     if (f.L > 0 && f.L < 1e-6) { moveWorkers(f.hh, f.L, pool.hh, f.L); pool.N += f.L / PART; f.L = 0; }
     // A line with no hands posts afresh. Where there are people without a wage to take the places, it offers what a hand and one dependant need to live and a fifth over,
@@ -132,6 +132,8 @@ export function labour(w) {
       if (u <= 0 && f.wage < 1.05 * plotVal) f.wage = Math.min(was, 1.05 * plotVal);
     }
     else if (f.avp < f.wage) f.wage *= 1 - WAGE_ADJ * (1 - Math.max(0, f.avp) / f.wage);   // a line that cannot earn what it posts, posts less
+    // Pay moves in small steps: a works that had hands posts no more than a step above or below what it posted last fortnight.
+    if (f.w0 > 0) f.wage = Math.min(f.w0 * (1 + WAGE_STEP), Math.max(f.w0 * (1 - WAGE_STEP), f.wage));
     // wages
     const pay = Math.min(f.acct.cash, f.wage * f.L), tax = pay * TAX;
     f.acct.cash -= pay; f.hh.m += pay - tax; w.st.cash += tax; f.paid = pay; w.fl.wage += pay; w.fl.tax += tax;
@@ -140,14 +142,16 @@ export function labour(w) {
 }
 
 // ---------- bids ----------
+const NEED_ORDER = [LS, WAT, FOOD, ...Object.keys(NEED).map(k => gi[k]).filter(g => g !== FOOD && g !== WAT)];
 function hhBids(w, h, N, kind, invest) {
   const b = h.bid, pe = w.pe; b.fill(0); h.kind = kind; if (N <= 0 || h.m <= 0) return 0;
   let cn = 0, cc = 0;
   for (let g = 0; g < G; g++) { if (w.needQ[g] > 0) cn += w.needQ[g] * N * (g === FOOD || g === WAT ? 1 - kind : 1) * pe[g]; cc += w.comfQ[g] * N * pe[g]; }
   let B = Math.max(SPEND * h.m, Math.min(h.m, cn)); const B0 = B;
-  let k = cn > 0 ? Math.min(1, B / cn) : 0;
-  for (let g = 0; g < G; g++) if (w.needQ[g] > 0) { const q = w.needQ[g] * N * (g === FOOD || g === WAT ? 1 - kind : 1); b[g] += q * pe[g] * k; w.want[g] += q; }
-  B -= cn * k; k = cc > 0 ? Math.min(1, B / cc) : 0;
+  // A household that cannot pay for everything it needs pays for air first, then water, then food, then the rest: nobody goes without breath to bid for a dinner.
+  let left = B, k;
+  for (const g of NEED_ORDER) if (w.needQ[g] > 0) { const q = w.needQ[g] * N * (g === FOOD || g === WAT ? 1 - kind : 1), pay = Math.min(left, q * pe[g]); b[g] += pay; left -= pay; w.want[g] += q; }
+  B = left; k = cc > 0 ? Math.min(1, B / cc) : 0;
   for (let g = 0; g < G; g++) if (w.comfQ[g] > 0) { b[g] += w.comfQ[g] * N * pe[g] * k; w.want[g] += w.comfQ[g] * N; }
   B -= cc * k; let inv = 0;
   if (invest && B > 0) { inv = Math.min(B, SAVE * B0); B -= inv; }
