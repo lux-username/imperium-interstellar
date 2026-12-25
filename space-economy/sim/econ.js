@@ -250,7 +250,7 @@ export function want(w, g, q, m, l, k) {
 }
 // A seller puts q tons on sale and takes no less than r a ton; k is how many like sellers it stands for.
 export function offer(w, g, q, r, k) {
-  if (!(q > 0)) return -1;
+  if (!(q > 1e-12)) return -1;   // (dust left by rounding is not a lot anyone brings to market)
   const o = w.O[g], j = o.n++; o.q[j] = q; o.r[j] = r > 0 ? r : 0; o.k[j] = k > 1 ? k : 1; o.s[j] = 0; o.rev[j] = 0; w.off[g] += q; w.sup[g] += q;
   return j;
 }
@@ -417,14 +417,15 @@ function market(w, g) {
   for (let i = 0; i < nb; i++) {
     const d = XD[i], x = d > 0 ? d * (b.l[i] > p ? bf : bs) : 0; if (!(x > 0)) { b.x[i] = 0; b.pay[i] = 0; continue; }
     const mu = clamp01((Q - (Dc - d / b.k[i])) / Q);
-    // A buyer who brought a sum to spend on whatever it buys has no fixed tonnage in mind: against a seller the trade hangs on, the same money buys it fewer tons,
-    // and the seller keeps the rest. (Its money a ton is therefore no walk-away point; its limit and the cost of making the good here are.)
+    // A buyer who brought a sum to spend on whatever it buys has no fixed tonnage in mind, so its money a ton is no walk-away point. What it will stand from a seller the trade
+    // hangs on is the price it is used to on its world: for that it buys as ever; a seller who lets the goods go for less gets the same money for more tons. So such a seller
+    // holds to the usual price and keeps what does not sell at it.
     const open = b.q[i] === Infinity;
-    let k = open ? Math.min(b.l[i], alt) : Math.min(b.l[i], b.m[i] / x, alt); if (!(k < Infinity) || k < p) k = p;
+    let k = open ? Math.min(b.l[i], alt, w.seen[g] > 0.5 && w.pl[g] > 0 ? w.pl[g] : Infinity) : Math.min(b.l[i], b.m[i] / x, alt); if (!(k < Infinity) || k < p) k = p;
     const pi = p + lam * (1 - mu / 2) * (k - p) - mu * (1 - lam / 2) * (p - rhi), xi = open && pi > p ? x * p / pi : x;
     b.x[i] = xi; b.pay[i] = xi * pi; R += xi * pi; Qs += xi;
   }
-  for (let j = 0; j < no; j++) { const r = o.r[j], s = (r < p ? o.q[j] * f1 : r === p ? o.q[j] * f2 : 0) * Qs / Q; o.s[j] = s; o.rev[j] = Qs > 0 ? R * s / Qs : 0; }
+  for (let j = 0; j < no; j++) { const r = o.r[j], sh = (r < p ? o.q[j] * f1 : r === p ? o.q[j] * f2 : 0) / Q; o.s[j] = sh * Qs; o.rev[j] = R * sh; }
   w.pc[g] = p; w.ob[g] = p; w.obw[g] = uv > 0 ? Math.min(1, Qs / uv) : 1; w.pow[g] = lam; MQ = Qs; MR = R;
   return Qs > 0 ? R / Qs : 0;
 }
