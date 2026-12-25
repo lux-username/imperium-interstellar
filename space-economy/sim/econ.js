@@ -21,7 +21,7 @@ const ids = () => new Int32Array(G).fill(-1), arr = () => new Float64Array(G);
 const clamp01 = x => (x > 0 ? (x < 1 ? x : 1) : 0);
 
 export const newHH = () => ({ m: 0, n: 1, c: 1, pp: arr(), px: arr(), nq: arr(), cq: arr(), dc: arr(), dl: arr(), got: arr(), i0: ids(), i1: ids(), i2: ids(), Bl: 0, LN: 0, Dl: 0, act: 0, kind: 0, N: 0 });
-export const newFirm = () => ({ big: 0, sold0: 0, shelf: SHELF, laid: 0, cash: 0, K: 0, L: 0, wage: 0, out: 0, inp: arr(), ib: ids(), inv: 0, bv: 0, kit: [0, 0], kb: [0, 0], kid: [-1, -1], need: arr(), klim: [0, 0], blim: arr(), pc: arr(),
+export const newFirm = () => ({ big: 0, sold0: 0, shelf: SHELF, laid: 0, rb: -1, rz: 0, net: 0, cash: 0, K: 0, L: 0, wage: 0, out: 0, inp: arr(), ib: ids(), inv: 0, bv: 0, kit: [0, 0], kb: [0, 0], kid: [-1, -1], need: arr(), klim: [0, 0], blim: arr(), pc: arr(),
   hh: newHH(), sal: 0, sa: 0, pr: 0, pg: 0, rsv: 0, v: 0, mp: 0, nf: 1, oid: -1, rr: 0, spent: 0, paid: 0, Ld: 0, avp: 0, V: 0, r: -1, y: 0, va: 0, q: 0, acct: null });
 
 // Make a world able to hold an economy (no people yet).
@@ -189,12 +189,12 @@ export function labour(w) {
   }
   // Moves between lines toward better pay. Each fortnight a share of a line's hands look at the places posted elsewhere, the more of them the bigger the rise on offer,
   // and the best-paying places fill first.
-  const ord = []; for (let s = 0; s < NS; s++) { const f = F[s]; f.L0 = f.L; f.moved = 0; if (f.V > 0) ord.push(s); }
+  const ord = []; for (let s = 0; s < NS; s++) { const f = F[s]; f.L0 = f.L; f.moved = 0; f.net = 0; if (f.V > 0) ord.push(s); }
   ord.sort((a, b) => F[b].wage - F[a].wage);
   for (const j of ord) { const fj = F[j]; let tot = 0;
     for (let s = 0; s < NS; s++) { const f = F[s]; f.av = s !== j && f.L0 > 0 && f.wage < fj.wage ? Math.max(0, QUIT * f.L0 * (1 - f.wage / fj.wage) - f.moved) : 0; tot += f.av; }
     if (tot <= 0) continue; const k = Math.min(1, fj.V / tot);
-    for (let s = 0; s < NS; s++) { const f = F[s], d = Math.min(f.L, f.av * k); if (d <= 0) continue; moveWorkers(f.hh, f.L, fj.hh, d); f.L -= d; f.moved += d; fj.L += d; fj.V -= d; }
+    for (let s = 0; s < NS; s++) { const f = F[s], d = Math.min(f.L, f.av * k); if (d <= 0) continue; moveWorkers(f.hh, f.L, fj.hh, d); f.L -= d; f.moved += d; f.net -= d; fj.L += d; fj.net += d; fj.V -= d; }
   }
   // where there is land for everyone, hands paid less than a plot is worth go back to the land
   if (w.plotShare >= 1) for (let s = 0; s < NS; s++) { const f = F[s]; if (f.L > 0 && f.wage < plotVal) { const d = QUIT * f.L * (1 - f.wage / plotVal); moveWorkers(f.hh, f.L, pool.hh, d); f.L -= d; pool.N += d / PART; } }
@@ -211,7 +211,14 @@ export function labour(w) {
       // Places stand empty. The works offers more, by up to a tenth of the gap to what the last hand adds, if there is anyone the offer could bring: someone without a wage who would take it,
       // hands at another works, or the works next door in its own line. A works that already has everyone there is to have does not bid against itself.
       const anyone = Ltot - f.L > 1e-9 || f.nf >= 2 || idle > 1e-9 || (queue > 1e-9 && top > plotVal);
-      if (anyone && f.wage < top) f.wage = Math.min(top, f.wage * Math.pow(top / f.wage, WAGE_ADJ * Math.min(1, f.V / HIRE / Math.max(f.Ld, 1e-9))));
+      // And a rise is paid to every hand it has, so it is worth making only if the hands it brings are worth more than it costs. What a rise brings from other trades the works
+      // knows from what its own rises have brought (before it has tried, it supposes hands will come as freely as hands ever move; and what it learned fades in a year).
+      // One works among several in its trade also draws from the others; a works that is its whole trade does not. It reckons a year ahead.
+      const guess = QUIT * (Ltot - f.L); if (f.rb < 0) f.rb = guess;
+      if (f.rz > 0) f.rb += LEARN * (Math.max(0, f.net) / f.rz - f.rb);
+      f.rb += SALES_AVG * (guess - f.rb);
+      const brings = TPY * (f.rb + QUIT * f.L * (f.nf - 1)) + (queue > 1e-9 && f.wage < 1.05 * plotVal ? Infinity : 0);
+      if (anyone && f.wage < top && brings * (top - f.wage) > f.L * f.wage) f.wage = Math.min(top, f.wage * Math.pow(top / f.wage, WAGE_ADJ * Math.min(1, f.V / HIRE / Math.max(f.Ld, 1e-9))));
     }
     else if (u > 0 || (queue > 0 && f.wage > 1.05 * plotVal)) {
       // Every place filled and more wanting work than there were places: the line posts less. The unemployed push pay down wherever they are; peasants with a plot
@@ -225,6 +232,7 @@ export function labour(w) {
     // The step is how fast a works leads pay or cuts it. One that cannot fill its places and pays under the going wage of its world is not leading anything: everyone knows
     // what the going wage is, and it posts that at once, if a hand adds as much. (Without this a works that fell behind a richer neighbour, each raising by the same step, never caught up.)
     if (f.short && f.L > 0 && w.wbar > f.wage && top > f.wage) f.wage = Math.min(top, w.wbar);
+    f.rz = f.w0 > 0 && f.wage > f.w0 ? f.wage / f.w0 - 1 : 0;
     // wages
     const pay = Math.min(f.acct.cash, f.wage * f.L), tax = pay * TAX;
     f.acct.cash -= pay; f.hh.m += pay - tax; w.st.cash += tax; f.paid = pay; w.fl.wage += pay; w.fl.tax += tax;
@@ -275,7 +283,14 @@ function hhBid(w, h, g) {
   const nq = h.nq[g], pnc = nq * h.px[g], LNa = Math.max(0, h.LN - pnc), dg = h.dc[g] + h.dl[g], Dall = h.Dl, spare = h.Bl - LNa - pnc;
   h.LN = LNa; h.Dl = Math.max(0, Dall - dg);
   const own = dg > 0 ? dg * (spare >= Dall ? 1 : Math.max(0, spare) / Dall) : 0;
-  if (nq > 0) h.i0[g] = want(w, g, nq, spare >= 0 ? pnc + spare - own : Math.min(h.Bl, pnc), Infinity, h.N);
+  if (nq > 0) {
+    // What it will give for a need is all the rest; but a household lives from its larder meanwhile, and one whose larder is full can wait a fortnight for a better price,
+    // just as a works with materials in store can. So the most it pays a ton runs from the price it is used to (what the good usually costs, or what it paid last time,
+    // whichever is more), while its needs have lately been met in full, up to everything it has as the larder empties.
+    const money = spare >= 0 ? pnc + spare - own : Math.min(h.Bl, pnc), all = money / nq, usual = Math.max(w.pl[g], h.pp[g]);
+    const lim = all > usual && usual > 0 && w.seen[g] > 0.5 ? usual * Math.pow(all / usual, clamp01(1 - h.n)) : Infinity;
+    h.i0[g] = want(w, g, nq, money, lim, h.N);
+  }
   if (own > 0) { const c = own * h.dc[g] / dg; h.i1[g] = want(w, g, h.cq[g], c, Infinity, h.N); h.i2[g] = want(w, g, Infinity, own - c, Infinity, h.N); }
 }
 function hhTake(w, h, g) {
@@ -306,7 +321,7 @@ export function bids(w) {
   hhPlan(w, w.pool.hh, w.pool.N, w.plotShare, false);
   // owners: part of their spending founds or enlarges the lines that pay
   // a line is enlarged in step with its size, or with the money already being spent on its product where there is no plant yet
-  let rs = 0; for (let s = 0; s < NS; s++) { const f = F[s]; const re = f.K > 0 ? Math.min(f.r, f.rr) : f.r; f.ex = s !== CREW && !IMPERIAL(s) && re > RHO && (!SECT[s].nat || w.nat[SECT[s].nat] > 0) ? Math.min(1, (re - RHO) / RHO) * BUILD * DT * Math.max(f.bv, w.dem[SECT[s].o] * TPY) : 0; rs += f.ex; }
+  let rs = 0; for (let s = 0; s < NS; s++) { const f = F[s]; const re = f.K > 0 ? Math.min(f.r, f.rr) : f.r; f.ex = s !== CREW && !IMPERIAL(s) && re > RHO && !(f.K > 0 && f.L < 0.9 * f.K) /* nobody adds places to a works whose places stand empty */ && (!SECT[s].nat || w.nat[SECT[s].nat] > 0) ? Math.min(1, (re - RHO) / RHO) * BUILD * DT * Math.max(f.bv, w.dem[SECT[s].o] * TPY) : 0; rs += f.ex; }
   // (owners find working money for a works that could use more hands and is selling what it makes; they do not pay a works to fill a warehouse)
   const sells = f => f.sal >= 0.9 * f.q || !(f.out > 0);
   let idleK = false; for (let s = 0; s < NS; s++) { const f = F[s]; if (s !== CREW && !IMPERIAL(s) && f.Ld > f.L && f.avp > f.wage && sells(f) && f.cash < (f.wage + f.y * f.cin) * f.Ld * (WORK_CAP - 1)) idleK = true; }
@@ -398,17 +413,20 @@ function market(w, g) {
   const f1 = S1 > Q ? Q / S1 : 1, f2 = Sall > S1 ? clamp01((Q - S1) / (Sall - S1)) : 0;
   for (let j = 0; j < no; j++) { const r = o.r[j]; if ((r < p || (r === p && f2 > 0)) && r > rhi) rhi = r; }
   // how far the trade hangs on its biggest single seller, and on each buyer
-  const lam = clamp01((Q - (Sall - smax)) / Q), Dc = Dfull + Dmar, alt = w.alt[g]; let R = 0;
+  const lam = clamp01((Q - (Sall - smax)) / Q), Dc = Dfull + Dmar, alt = w.alt[g] > 0 ? w.alt[g] : Infinity; let R = 0, Qs = 0;
   for (let i = 0; i < nb; i++) {
     const d = XD[i], x = d > 0 ? d * (b.l[i] > p ? bf : bs) : 0; if (!(x > 0)) { b.x[i] = 0; b.pay[i] = 0; continue; }
     const mu = clamp01((Q - (Dc - d / b.k[i])) / Q);
-    let k = Math.min(b.l[i], b.m[i] / x, alt); if (k < p) k = p;
-    const pi = p + lam * (1 - mu / 2) * (k - p) - mu * (1 - lam / 2) * (p - rhi);
-    b.x[i] = x; b.pay[i] = x * pi; R += x * pi;
+    // A buyer who brought a sum to spend on whatever it buys has no fixed tonnage in mind: against a seller the trade hangs on, the same money buys it fewer tons,
+    // and the seller keeps the rest. (Its money a ton is therefore no walk-away point; its limit and the cost of making the good here are.)
+    const open = b.q[i] === Infinity;
+    let k = open ? Math.min(b.l[i], alt) : Math.min(b.l[i], b.m[i] / x, alt); if (!(k < Infinity) || k < p) k = p;
+    const pi = p + lam * (1 - mu / 2) * (k - p) - mu * (1 - lam / 2) * (p - rhi), xi = open && pi > p ? x * p / pi : x;
+    b.x[i] = xi; b.pay[i] = xi * pi; R += xi * pi; Qs += xi;
   }
-  for (let j = 0; j < no; j++) { const r = o.r[j], s = r < p ? o.q[j] * f1 : r === p ? o.q[j] * f2 : 0; o.s[j] = s; o.rev[j] = R * s / Q; }
-  w.pc[g] = p; w.ob[g] = p; w.obw[g] = uv > 0 ? Math.min(1, Q / uv) : 1; w.pow[g] = lam; MQ = Q; MR = R;
-  return R / Q;
+  for (let j = 0; j < no; j++) { const r = o.r[j], s = (r < p ? o.q[j] * f1 : r === p ? o.q[j] * f2 : 0) * Qs / Q; o.s[j] = s; o.rev[j] = Qs > 0 ? R * s / Qs : 0; }
+  w.pc[g] = p; w.ob[g] = p; w.obw[g] = uv > 0 ? Math.min(1, Qs / uv) : 1; w.pow[g] = lam; MQ = Qs; MR = R;
+  return Qs > 0 ? R / Qs : 0;
 }
 
 export function clear(w) {
@@ -470,7 +488,7 @@ export function produce(w) {
     let spare = s === YARD ? 0 /* a yard's money is its customers', paid ahead for ships */ : f.cash - wc;
     const prof = f.rev - f.paid - f.spent; if (f.bv > 0) f.rr += 0.05 * (Math.max(-1, Math.min(1, prof * TPY / f.bv - DEPREC)) - f.rr);   // what the line has really been earning on what its plant cost
     const re = Math.min(f.r, f.rr);
-    if (spare > 0 && re > -RHO && f.K > 0) { const rep = Math.min(spare, DEPREC * DT * f.bv * Math.min(1, 1 + re / RHO)); f.cash -= rep; f.inv += rep; spare -= rep; w.fl.repl += rep; }   // the allowance on what the plant cost, set aside while the plant still pays
+    if (spare > 0 && re > -RHO && f.K > 0) { const rep = Math.min(spare, DEPREC * DT * f.bv * Math.min(1, 1 + re / RHO) * Math.min(1, f.L / f.K));   /* worn plant is replaced for the places that are manned */ f.cash -= rep; f.inv += rep; spare -= rep; w.fl.repl += rep; }   // the allowance on what the plant cost, set aside while the plant still pays
     if (f.K <= 0 && f.L <= 0 && f.r <= RHO) { spare = f.cash + f.inv; f.inv = 0; f.cash = spare; }   // a dead line returns its money
     if (spare > 0) {
       f.cash -= spare; const tax = spare * TAX; w.fl.div += spare; w.fl.tax += IMPERIAL(s) ? 0 : tax;

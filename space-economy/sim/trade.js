@@ -2,7 +2,7 @@
 // Every empire has one merchant marine and no world has ships of its own. A marine trades for profit: it buys at one end of a run and sells at the other,
 // scales each cargo up while the cargo pays and down while it does not, and knows only the prices at the two ends of a run.
 // It works runs between the empire's own ports and out to the ports of empires it is not at war with, where it pays the foreigner's toll.
-import { G, GOODS, gi, si, TPY, DT, RHO, FOREIGN_DUTY, PAYLOAD, REACH, JUMPS, YARD_LEAN, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, SHIP, FLOW_ADJ, LIGHTER,
+import { G, GOODS, gi, si, SHELF, TPY, DT, RHO, FOREIGN_DUTY, PAYLOAD, REACH, JUMPS, YARD_LEAN, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, SHIP, FLOW_ADJ, LIGHTER,
   BERTH, HOUSE_SEED, BUILD, LAND_PULL, TRICKLE, LEARN, SALES_AVG } from "./data.js";
 import { want, offer, gotQ, gotPay, soldQ, soldRev, keepWorth } from "./econ.js";
 
@@ -118,7 +118,13 @@ export function tradeBids(g) {
           if (v > 0) { v += FLOW_ADJ * clamp(mg, -1, 1) * (mg > 0 ? Math.max(v, vmax / 1.5 - v) : v); if (!ok || v < TRICKLE) v = 0; }
           else if (mg > 0.1 && Hfree > 0 && hold[k] <= 0) v = FLOW_ADJ * Math.min(1, mg) * vmax / 1.5;
           if (v > vmax) v = vmax;
-          const line = v; leg.n[dir][k] = v; lines += v * hf; v = Math.max(0, v - 0.5 * hold[k]);
+          const line = v; leg.n[dir][k] = v; lines += v * hf;
+          // What it orders this fortnight. It orders like any works that plans its output: what its books say sells, and
+          // enough besides to keep the pipeline full (the fortnights a cargo is on the way, and a shelf at the far end), counting everything it already has landed, afloat or
+          // bought and waiting for a ship. The line's size is the most it would bring; a full pipeline puts off an order, it does not end the line.
+          // (A marine that sold all it landed has only the margin to tell it how much would sell: it reckons on the line's size. One with cargo still standing unsold knows.)
+          { const es = hold[k] > 0 ? Math.min(v, leg.sa[dir][k]) : v, T = leg.j + SHELF; let pipe = hold[k] + leg.cargo[dir][k]; for (let st = 0; st < leg.j - 1; st++) pipe += leg.way[dir][st][k];
+            v = Math.min(v, Math.max(0, es + (T * es - pipe) / T)); }
           if (mg > best) best = mg;
           ROOM[k] = mg > 0.1 && hold[k] <= 2 * line ? Math.max(0, vmax - line) : 0;
           f[k] = v; sum += v * hf;   // hull is wanted for what the ports can really load
@@ -318,15 +324,16 @@ export function tradeSettle(g) {
     m.charter = 0;
     // A fleet that pays is kept up before anything else: what its ships wear out in a fortnight is put by for their replacement (never more than a tenth of the money in hand; ships lying idle are not replaced).
     if (m.H > 0 && m.rr > -RHO) { const put = Math.min(0.1 * m.cash, val * (DT / SHIP_LIFE) * Math.min(1, 1 + m.rr / RHO) * Math.min(1, m.util)); m.fund += put; m.cash -= put; }
-    // spare money: toward enlarging a fleet that pays, the rest to the empire's chest
+    // spare money: toward enlarging a fleet that pays, the rest to the empire's chest. The marine is the empire's own: an empire that feels threatened, or is building a fleet
+    // to take a neighbour's ports, has its marine keep up the ships it has and pay the rest into the chest, where the navy has first call on it; freighters wait for quieter years.
     let spare = m.cash - purse(m);
     if (spare > 0) {
-      if (m.H > 0 && m.util > 0.8 && m.rr > RHO) { const put = Math.min(spare, BUILD * DT * val * Math.min(1, (m.rr - RHO) / RHO)); m.fund += put; m.cash -= put; spare -= put; }
+      if (!(p.mood > 0) && m.H > 0 && m.util > 0.8 && m.rr > RHO) { const put = Math.min(spare, BUILD * DT * val * Math.min(1, (m.rr - RHO) / RHO)); m.fund += put; m.cash -= put; spare -= put; }
       m.cash -= spare; chest.cash += spare;
     }
     // what the empire sees when it thinks of putting more of its chest into merchant ships
     const re = Math.max(m.H > 0 ? m.rr : 0, m.best > 0.3 ? 2 * RHO : 0);   // what the ships have earned, or the fat margins quoted on the runs
-    p.fleetEx = re > RHO && (m.H <= 0 || m.util > 0.8 || m.cash < 0.5 * purse(m)) && m.fund < BUILD * val + HOUSE_SEED * chest.cash ? Math.min(1, (re - RHO) / RHO) * BUILD * DT * Math.max(val, HOUSE_SEED * chest.cash) : 0;
+    p.fleetEx = !(p.mood > 0) && re > RHO && (m.H <= 0 || m.util > 0.8 || m.cash < 0.5 * purse(m)) && m.fund < BUILD * val + HOUSE_SEED * chest.cash ? Math.min(1, (re - RHO) / RHO) * BUILD * DT * Math.max(val, HOUSE_SEED * chest.cash) : 0;
   }
 }
 
