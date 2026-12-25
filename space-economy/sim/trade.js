@@ -14,7 +14,7 @@ const arr = () => new Float64Array(G), ids = () => new Int32Array(G).fill(-1);
 export const newHouse = () => ({ cash: 0, fund: 0, H: 0, bv: 0, slip: 0, slipv: 0, wear: 0, ships: 0, idle: 0, cps: 0, dep: {}, legs: [], rr: 0, util: 0, out: 0, prof: 0, hb: [], charter: 0, tons: 0 });
 
 function newLeg(a, b, rt) {
-  return { a, b, d: rt.d, pay: rt.pay, j: rt.j, way: [Array.from({ length: JUMPS - 1 }, arr), Array.from({ length: JUMPS - 1 }, arr)], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], pr: [arr(), arr()], sa: [arr(), arr()], pc: [arr(), arr()], ps: [arr(), arr()], pg: [arr(), arr()], oi: [ids(), ids()], bi: [ids(), ids()], fid: -1, n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
+  return { a, b, d: rt.d, pay: rt.pay, j: rt.j, way: [Array.from({ length: JUMPS - 1 }, arr), Array.from({ length: JUMPS - 1 }, arr)], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], pr: [arr(), arr()], sa: [arr(), arr()], pc: [arr(), arr()], ps: [arr(), arr()], pg: [arr(), arr()], kf: [arr().fill(1), arr().fill(1)], ret: [arr(), arr()], oi: [ids(), ids()], bi: [ids(), ids()], fid: -1, n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
     hull: 0, lot: 0, subAcc: 0, flim: 0, mgv: [arr(), arr()], fbid: 0, fat: a, pb: [0, 0], pn: [0, 0], pu: [1, 1], oh: 0, ohd: [0, 0], wl: [0, 0], hf: 1, wt: 0, ask: 0, ships: 0, sub: 0, subBy: -1, subUntil: 0, vol: 0, pax: 0 };
 }
 
@@ -112,7 +112,7 @@ export function tradeBids(g) {
           let ps = leg.pc[dir][k];
           if (!(ps > 0)) { const top = pd * (1 - duty) - ohd, ask = src.ask[k]; ps = src.seen[k] > 0.5 ? src.pe[k] : ask < Infinity && top > ask && top < Infinity ? 0.5 * (ask + top) : src.pe[k]; }
           leg.ps[dir][k] = ps; const ok = !closed && src.off[k] > 0 && ps > 0;
-          const mg = ok ? (pd * (1 - duty) - ps - ohd) / ps : -1; leg.mgv[dir][k] = ok ? pd * (1 - duty) - ps : -Infinity;   // (and what a ton of it clears, for choosing what to load when ships are short)
+          const mg = ok ? (pd * (1 - duty) - ps - ohd) / ps : -1; leg.mgv[dir][k] = ok ? pd * (1 - duty) - ps : -Infinity; leg.ret[dir][k] = mg;   // (and what a ton of it clears, for choosing what to load when ships are short)
           // never more than half again what is on sale at the near end (as much of it as the ports can load), or what the money seen at the far end would buy at cost
           const vmax = ok ? 1.5 * Math.min(src.off[k] / hf, dst.dem[k] / (ps + ohd)) : 0;
           if (v > 0) { v += FLOW_ADJ * clamp(mg, -1, 1) * (mg > 0 ? Math.max(v, vmax / 1.5 - v) : v); if (!ok || v < TRICKLE) v = 0; }
@@ -201,11 +201,18 @@ export function tradeBids(g) {
       for (let dir = 0; dir < 2; dir++) { const src = dir ? wb : wa, f = leg.f[dir]; for (const c of CARGO) need += f[c] * leg.ps[dir][c] * leg.ff * leg.hf; }
     }
     { let sent = 0; for (const leg of m.legs) sent += leg.ships; if (sent > 0) m.cps += 0.1 * (need / sent - m.cps); }   // what it takes to load a ship, one with another
-    const kk = need > 0.5 * m.cash ? 0.5 * m.cash / need : 1, stretch = need > 0 ? 0.5 * m.cash / (need * kk) : 1; let side = 0;
+    // Where the purse will not buy every cargo it means to load, the marine lays its money out first where a coin laid out comes back biggest: it does not thin its best
+    // line to keep its worst one going. Where the purse covers everything, what is over stands behind its bids.
+    const purse = 0.5 * m.cash, stretch = need > purse || !(need > 0) ? 1 : purse / need; let side = 0;
+    if (need > purse) {
+      const E = []; for (const leg of m.legs) if (leg.ff > 0) for (let dir = 0; dir < 2; dir++) { const f = leg.f[dir], ps = leg.ps[dir], kf = leg.kf[dir]; for (const c of CARGO) { kf[c] = 0; if (f[c] > 0) E.push({ kf, c, cost: f[c] * ps[c] * leg.hf, r: leg.ret[dir][c] }); } }
+      E.sort((x, y) => y.r - x.r); let left = purse;
+      for (const e of E) { if (!(left > 0)) break; const t = Math.min(e.cost, left); e.kf[e.c] = e.cost > 0 ? t / e.cost : 0; left -= t; }
+    } else for (const leg of m.legs) { leg.kf[0].fill(1); leg.kf[1].fill(1); }
     const fuelT = {}; for (const leg of m.legs) { const fs = Math.max(leg.ships, leg.plan); if (fs > 0) fuelT[leg.fat] = (fuelT[leg.fat] || 0) + FUEL_PER_JUMP * leg.d * SHIP * fs; }   // fuel for the next two fortnights of jumping, port by port
     for (const leg of m.legs) {
       const wa = W[leg.a], wb = W[leg.b];
-      const pf = Math.min(leg.pu[0] ? wa.portFrac : LIGHTER, leg.pu[1] ? wb.portFrac : LIGHTER) * leg.ff * kk; leg.pfl = pf;
+      const pf = Math.min(leg.pu[0] ? wa.portFrac : LIGHTER, leg.pu[1] ? wb.portFrac : LIGHTER) * leg.ff;
       for (let dir = 0; dir < 2; dir++) {
         const src = dir ? wb : wa, dst = dir ? wa : wb, duty = tollAt(g, dst, p), f = leg.f[dir], b = leg.bid[dir], cargo = leg.cargo[dir], hold = leg.hold[dir], sell = leg.sell[dir];
         for (const c of CARGO) {
@@ -224,7 +231,7 @@ export function tradeBids(g) {
           if (!(leg.n[dir][c] > 0) && !(q > 0)) leg.pc[dir][c] = 0;
           // Cargo is bought at the market. A ton is worth to the marine what it reckons it will fetch at the far end, less the toll there and the carrying: it pays no more than that,
           // and brings money by what the load cost last time, as far as its purse stretches.
-          const tons = f[c] * pf, far = pr[c] > 0 ? pr[c] : dst.seen[c] > 0.5 ? dst.pe[c] : 0, lim = far > 0 ? far * (1 - duty) - leg.ohd[dir] : Infinity;
+          const tons = f[c] * pf * leg.kf[dir][c], far = pr[c] > 0 ? pr[c] : dst.seen[c] > 0.5 ? dst.pe[c] : 0, lim = far > 0 ? far * (1 - duty) - leg.ohd[dir] : Infinity;
           b[c] = tons * Math.min(lim, leg.ps[dir][c] * stretch); leg.bi[dir][c] = tons > 0 ? want(src, c, tons, b[c], lim, 1) : -1;
         }
       }
