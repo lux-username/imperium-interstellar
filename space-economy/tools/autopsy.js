@@ -3,7 +3,7 @@
 // Tabulate:       node tools/autopsy.js table file.jsonl [more files]
 import { readFileSync } from "node:fs";
 import { newGalaxy, step } from "../sim/galaxy.js";
-import { TPY, SECT, gi, si } from "../sim/data.js";
+import { TPY, SECT, GOODS, PART, gi, si } from "../sim/data.js";
 
 // A trouble counts once it has lasted a quarter of a year without a break.
 const LAST = 6;
@@ -39,7 +39,7 @@ function run() {
       step(g);
       for (const a of g.open) { const w = W[a]; if (w.core || live.has(a) || !(w.lsNeed > 0)) continue;
         let st = -1, k = 0; for (const id of STAPLE_IDS) { const f = w.f[si[id]]; if (f.K > k) { k = f.K; st = si[id]; } }
-        live.set(a, { scn, seed, name: w.name, kind: w.cl === 2 ? "airless" : "thin air", deposit: SCARCE.some(n => w.nat[n] > 0), staple: st < 0 ? "none" : SECT[st].id, st, t0: g.t, n0: Math.round(w.pop), peak: w.pop, first: null, firstAge: null, ever: [], run: {}, calls: [], n5: 0, in5: {}, notes: {} });
+        live.set(a, { scn, seed, name: w.name, kind: w.cl === 2 ? "airless" : "thin air", deposit: SCARCE.some(n => w.nat[n] > 0), staple: st < 0 ? "none" : SECT[st].id, st, t0: g.t, n0: Math.round(w.pop), peak: w.pop, first: null, firstAge: null, ever: [], run: {}, calls: [], n5: 0, in5: {}, notes: {}, partOf: {} });
       }
       const callsAt = new Map(); for (const p of g.pols) for (const l of p.mer.legs) if (l.ships > 0) { callsAt.set(l.a, (callsAt.get(l.a) || 0) + l.ships); callsAt.set(l.b, (callsAt.get(l.b) || 0) + l.ships); }
       for (const [i, c] of live) { const w = W[i];
@@ -50,14 +50,24 @@ function run() {
         now.noShip = age >= TPY && c.calls.reduce((a, b) => a + b, 0) === 0;
         if (c.st >= 0) { const f = w.f[c.st], sec = SECT[c.st];
           if (f.K > 0 && f.L < 0.2 * f.K) {
-            if (sec.ins.some(([k]) => !(f.inp[k] > 1e-9))) { now[ships ? "noPartsShip" : "noPartsAlone"] = true; if (ships) note(c, "partsCash", f.cash > 13 * f.wage * Math.max(f.L, 1) ? 1 : 0); }
+            if (sec.ins.some(([k]) => !(f.inp[k] > 1e-9))) { now[ships ? "noPartsShip" : "noPartsAlone"] = true; if (ships) { note(c, "partsCash", f.cash > 13 * f.wage * Math.max(f.L, 1) ? 1 : 0);
+                // the material it lacks: is any on sale here, is any on sale at the capital, what it is talked of at here against there, and how big the merchants' lines in are against what the works would use with its places filled
+                const hw = W[g.pols[w.pol].cap];
+                for (const [k, a] of sec.ins) if (!(f.inp[k] > 1e-9)) { const use = f.K * sec.prod / TPY * a; let line = 0, held = 0;
+                  for (const l of g.pols[w.pol].mer.legs) { if (l.a === i) { line += l.n[1][k]; held += l.hold[1][k]; } else if (l.b === i) { line += l.n[0][k]; held += l.hold[0][k]; } }
+                  note(c, "partHere", w.off[k] > 0.5 * use ? 1 : 0); note(c, "partAtCapital", hw.on && hw.off[k] > use ? 1 : 0); note(c, "partPrice", hw.on && hw.pe[k] > 0 ? w.pe[k] / hw.pe[k] : NaN);
+                  note(c, "partLine", line / use); note(c, "partLanded", held / use); note(c, "partBid", (f.bid ? f.bid[k] : NaN) / (use * w.pe[k])); c.partOf[GOODS[k].id] = (c.partOf[GOODS[k].id] || 0) + 1; } } }
             else if (f.out > 6 * Math.max(f.sal, 1e-12) && f.out > 0) { now[ships ? "unsoldShip" : "unsoldAlone"] = true;
               if (ships) { // what the works asks against what the good fetches at the capital, and how big the merchants' lines out are against what it could dig with its places filled
                 const o = sec.o, hw = W[g.pols[w.pol].cap]; let line = 0; for (const l of g.pols[w.pol].mer.legs) { if (l.a === i) line += l.n[0][o]; else if (l.b === i) line += l.n[1][o]; }
                 note(c, "askOverCapital", hw.on && hw.pe[o] > 0 ? f.c / hw.pe[o] : NaN); note(c, "askOverHere", w.pe[o] > 0 ? f.c / w.pe[o] : NaN); note(c, "lineOverStock", line / f.out); note(c, "stockFortnights", f.out / Math.max(f.K * sec.prod / TPY, 1e-12)); } }
             else now.noHands = true; } }
         let hm = w.pool.hh.m + w.own.hh.m; for (const f of w.f) hm += f.hh.m;   // what the households hold between them
-        if (needAir > 0) { if (w.off[LS] < 0.5 * needAir) now.airNone = true; else if (w.vol[LS] < 0.5 * needAir) now[hm < needAir * w.pe[LS] ? "airPoor" : "airHeld"] = true; }
+        if (needAir > 0) { if (w.off[LS] < 0.5 * needAir) now.airNone = true; else if (w.vol[LS] < 0.5 * needAir) { now[hm < needAir * w.pe[LS] ? "airPoor" : "airHeld"] = true;
+          // whose money it is: what each kind of household holds a head, against what a fortnight's air costs a head
+          const cost = w.needQ[LS] * w.pe[LS]; let wm = 0, wn = 0; for (const f of w.f) { wm += f.hh.m; wn += f.L; }
+          note(c, "airOwners", w.own.N > 0 ? w.own.hh.m / w.own.N / cost : NaN); note(c, "airWaged", wn > 0 ? wm / (wn / PART) / cost : NaN); note(c, "airUnwaged", w.pool.N > 0 ? w.pool.hh.m / w.pool.N / cost : NaN);
+          note(c, "airUnwagedShare", w.pool.N / pop); note(c, "airAsk", w.f[si.LIFE].c / w.pe[LS]); note(c, "airPrice", w.pe[LS] / W[g.pols[w.pol].cap].pe[LS] ); note(c, "airWageShare", cost / Math.max(w.wbar * PART, 1e-12)); } }
         if (needFood > 0) { if (w.off[FOOD] < 0.5 * needFood) now.foodNone = true; else if (w.vol[FOOD] < 0.5 * needFood) now[hm < needFood * w.pe[FOOD] + needAir * w.pe[LS] ? "foodPoor" : "foodHeld"] = true; }
         now.jobless = (w.plotShare || 0) < 0.5 && w.pool.N > 0.5 * pop; now.joblessNew = now.jobless && age < TPY;
         if (age < 5 * TPY) { c.n5++; for (const [k] of TROUBLES) if (now[k]) c.in5[k] = (c.in5[k] || 0) + 1; }   // how much of its first five years it spent in each trouble
@@ -89,6 +99,11 @@ function table(files) {
     console.log(`   while the staple sat unsold with ships calling: the works asked ${nm("askOverCapital")} of the capital's price and ${nm("askOverHere")} of the price talked of on its own world;`);
     console.log(`     the merchants' lines out were ${nm("lineOverStock")} of the stock a fortnight; the stock was ${nm("stockFortnights")} fortnights of full output`);
     console.log(`   while it stood idle for want of a material with ships calling: share of that time it had half a year's wages in hand ${nm("partsCash")}`);
+    console.log(`     the material was on sale on the colony ${nm("partHere")} of that time and at the capital ${nm("partAtCapital")}; it was talked of here at ${nm("partPrice")} times the capital's price;`);
+    console.log(`     the merchants' lines in carried ${nm("partLine")} of what the works would use, and ${nm("partLanded")} fortnights' use lay landed and unsold`);
+    const po = {}; for (const r of all) for (const k in r.partOf || {}) po[k] = (po[k] || 0) + r.partOf[k]; console.log(`     which material: ${Object.entries(po).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + " " + v).join(", ") || "-"} (fortnights)`);
+    console.log(`   while air was on sale and unbought: a fortnight's air cost ${nm("airWageShare")} of a hand's pay for himself and one dependant; money held a head, in fortnights of air: owners ${nm("airOwners")}, the waged ${nm("airWaged")}, the unwaged ${nm("airUnwaged")};`);
+    console.log(`     the unwaged were ${nm("airUnwagedShare")} of the people; the air works asked ${nm("airAsk")} of the price talked of; air was talked of at ${nm("airPrice")} times the capital's price`);
     const fa = dead.filter(r => r.first).map(r => r.firstAge); console.log(`   the first trouble came ${med(fa).toFixed(1)} years after landing (median)\n`);
   }
 }
