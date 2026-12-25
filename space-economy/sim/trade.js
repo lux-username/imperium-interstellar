@@ -14,7 +14,7 @@ const arr = () => new Float64Array(G), ids = () => new Int32Array(G).fill(-1);
 export const newHouse = () => ({ cash: 0, fund: 0, H: 0, bv: 0, slip: 0, slipv: 0, wear: 0, ships: 0, idle: 0, cps: 0, dep: {}, legs: [], rr: 0, util: 0, out: 0, prof: 0, hb: [], charter: 0, tons: 0 });
 
 function newLeg(a, b, rt) {
-  return { a, b, d: rt.d, pay: rt.pay, j: rt.j, way: [Array.from({ length: JUMPS - 1 }, arr), Array.from({ length: JUMPS - 1 }, arr)], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], pr: [arr(), arr()], sa: [arr(), arr()], pc: [arr(), arr()], ps: [arr(), arr()], pg: [arr(), arr()], kf: [arr().fill(1), arr().fill(1)], ret: [arr(), arr()], oi: [ids(), ids()], bi: [ids(), ids()], fid: -1, n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
+  return { a, b, d: rt.d, pay: rt.pay, j: rt.j, way: [Array.from({ length: Math.max(JUMPS, rt.j) - 1 }, arr), Array.from({ length: Math.max(JUMPS, rt.j) - 1 }, arr)], f: [arr(), arr()], cargo: [arr(), arr()], hold: [arr(), arr()], bid: [arr(), arr()], sell: [arr(), arr()], pr: [arr(), arr()], sa: [arr(), arr()], pc: [arr(), arr()], ps: [arr(), arr()], pg: [arr(), arr()], kf: [arr().fill(1), arr().fill(1)], ret: [arr(), arr()], oi: [ids(), ids()], bi: [ids(), ids()], fid: -1, n: [arr(), arr()], w: [0, 0], px: [0, 0], pw: [0, 0],
     hull: 0, lot: 0, subAcc: 0, flim: 0, mgv: [arr(), arr()], fbid: 0, fat: a, pb: [0, 0], pn: [0, 0], pu: [1, 1], oh: 0, ohd: [0, 0], wl: [0, 0], hf: 1, wt: 0, ask: 0, ships: 0, sub: 0, subBy: -1, subUntil: 0, vol: 0, pax: 0 };
 }
 
@@ -30,6 +30,15 @@ function findRoutes(g) {
       for (const u of front) { const ru = R.get(a * n + u);
         for (const v of g.open) { const d = D[u * n + v]; if (v === a || d < 1 || d > REACH || R.has(a * n + v)) continue; const c = next.get(v); if (!c || ru.P + d < c.P) next.set(v, mkRoute(j, ru.P + d, Math.max(ru.hop, d))); } }
       front = []; for (const [v, rt] of next) { R.set(a * n + v, rt); front.push(v); } }
+  }
+  // Every port of an empire has a line home. A marine runs one between its capital and each world under its flag however far off, by way of the ports between: a long run
+  // ties a ship up for as many fortnights as it has jumps, and is reckoned so.
+  for (const p of g.pols) { const a = p.cap; if (!p.alive || !W[a] || !W[a].on) continue;
+    let front = []; const seen = new Map(); for (const b of g.open) { const r = R.get(a * n + b); if (r && r.j === JUMPS) front.push(b); }
+    for (let j = JUMPS + 1; front.length && j <= 4 * JUMPS; j++) { const next = new Map();
+      for (const u of front) { const ru = seen.get(u) || R.get(a * n + u);
+        for (const v of g.open) { const d = D[u * n + v]; if (v === a || d < 1 || d > REACH || R.has(a * n + v) || seen.has(v)) continue; const c = next.get(v); if (!c || ru.P + d < c.P) next.set(v, mkRoute(j, ru.P + d, Math.max(ru.hop, d))); } }
+      front = []; for (const [v, rt] of next) { seen.set(v, rt); front.push(v); if (W[v].pol === p.i) { R.set(a * n + v, rt); R.set(v * n + a, rt); } } }
   }
   return R;
 }
@@ -54,6 +63,7 @@ export function linkWorlds(g) {
       let leg = old.get(a * n + b);
       if (!leg) leg = newLeg(a, b, rt);
       else { for (let dir = 0; dir < 2; dir++) for (let st = rt.j - 1; st < leg.j - 1; st++) { const x = leg.way[dir][st]; for (let c = 0; c < G; c++) { leg.cargo[dir][c] += x[c]; x[c] = 0; } }
+        for (let dir = 0; dir < 2; dir++) while (leg.way[dir].length < rt.j - 1) leg.way[dir].push(arr());
         leg.d = rt.d; leg.pay = rt.pay; leg.j = rt.j; }   // a new port between may shorten the run
       leg.own = wa.pol; m.legs.push(leg); wa.links.push({ leg, dir: 0 }); wb.links.push({ leg, dir: 1 });
     }
@@ -360,7 +370,7 @@ export function migrate(g) {
       if (n <= 0) continue;
       const dst = W[l.dir ? leg.a : leg.b], fare = Math.min(0.5 * perHead, BERTH * leg.oh) * n, hm = g.pols[leg.own].mer;
       hm.cash += fare; hm.fare = (hm.fare || 0) + fare;
-      if (leg.j > 1) { if (!dst.sea) dst.sea = Array.from({ length: JUMPS - 1 }, () => ({ N: 0, m: 0 })); const x = dst.sea[leg.j - 2]; x.N += n; x.m += perHead * n - fare; }
+      if (leg.j > 1) { if (!dst.sea) dst.sea = Array.from({ length: JUMPS - 1 }, () => ({ N: 0, m: 0 })); while (dst.sea.length < leg.j - 1) dst.sea.push({ N: 0, m: 0 }); const x = dst.sea[leg.j - 2]; x.N += n; x.m += perHead * n - fare; }
       else { dst.pool.N += n; dst.pool.hh.m += perHead * n - fare; dst.came = (dst.came || 0) + n; }
       wa.went += n; leg.pax += 0.1 * (n - leg.pax);
       N -= n; M -= perHead * n;

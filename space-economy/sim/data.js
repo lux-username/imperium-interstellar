@@ -120,7 +120,7 @@ export const WORK_CAP = 2;         // fortnights of costs a firm keeps as workin
 // ---------- ships and trade ----------
 export const PAYLOAD = [0, 0.6, 0.45, 0.3];  // share of a hull left for cargo on a leg of 1, 2, 3 parsecs (the rest is drive and tankage)
 export const REACH = 3;            // parsecs: the longest single jump a trader makes
-export const JUMPS = 3;            // a marine runs lines no further than this many jumps from home, refuelling at the ports between
+export const JUMPS = 3;            // a marine runs lines between ports no further apart than this many jumps, refuelling at the ports between (its lines home to the capital run as far as its flag does)
 export const YARD_LEAN = 4;        // how hard ship orders lean to the yard that builds cheaper: one a tenth dearer gets about a third fewer (invented)
 export const FUEL_PER_JUMP = 0.1;  // of hull tons, per parsec jumped
 export const CREW_PER_TON = 0.02;  // one hand per 50 tons
