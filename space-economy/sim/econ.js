@@ -196,8 +196,10 @@ export function labour(w) {
     if (tot <= 0) continue; const k = Math.min(1, fj.V / tot);
     for (let s = 0; s < NS; s++) { const f = F[s], d = Math.min(f.L, f.av * k); if (d <= 0) continue; moveWorkers(f.hh, f.L, fj.hh, d); f.L -= d; f.moved += d; f.net -= d; fj.L += d; fj.net += d; fj.V -= d; }
   }
-  // where there is land for everyone, hands paid less than a plot is worth go back to the land
-  if (w.plotShare >= 1) for (let s = 0; s < NS; s++) { const f = F[s]; if (f.L > 0 && f.wage < plotVal) { const d = QUIT * f.L * (1 - f.wage / plotVal); moveWorkers(f.hh, f.L, pool.hh, d); f.L -= d; pool.N += d / PART; } }
+  // Where there is land for everyone, hands paid less than a plot is worth go back to the land. So do hands whose pay, whatever it is, does not get them their food
+  // and water because there is none to be bought: a hungry household beside free land judges its place by what it eats, not by what it is paid.
+  if (w.plotShare >= 1) for (let s = 0; s < NS; s++) { const f = F[s]; if (f.L <= 0) continue; const short = Math.max(f.wage < plotVal ? 1 - f.wage / plotVal : 0, 1 - f.hh.n);
+    if (short > 1e-9) { const d = QUIT * f.L * short; moveWorkers(f.hh, f.L, pool.hh, d); f.L -= d; pool.N += d / PART; } }
   // posted pay
   let Ltot = 0; for (let s = 0; s < NS; s++) Ltot += F[s].L;
   const idle = Math.max(0, pool.N * PART * (1 - w.plotShare)), u = idle / (Ltot + idle + 1e-9);
