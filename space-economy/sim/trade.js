@@ -310,6 +310,8 @@ export function tradeSettle(g) {
           if (q > 0) {
             const j = leg.oi[dir][c], sq = soldQ(dst, c, j), rev = soldRev(dst, c, j), du = rev * duty, pr = leg.pr[dir], sa = leg.sa[dir];
             got += rev - du; g.pols[dst.pol].chest.cash += du; dst.imp[c] += sq; hold[c] = q - sq > 1e-9 * q ? q - sq : 0; tons += sq;
+            // fuel the marine has landed and not sold is its own: it goes into its bunkers at that port, for its ships to burn
+            if (c === FUL && hold[c] > 0) { m.dep[dst.i] = (m.dep[dst.i] || 0) + hold[c]; hold[c] = 0; }
             // the marine's books on this line: what the market here showed its goods would fetch, and how fast they move
             if (sq > 0) { const pg = leg.pg[dir]; pg[c] = pg[c] > 0 ? pg[c] + LEARN * Math.min(1, sa[c] > 0 ? sq / sa[c] : 1) * (rev / sq - pg[c]) : rev / sq; }
             const t = sq > 0 && rev / sq < dst.ob[c] ? rev / sq : dst.ob[c]; if (t > 0) pr[c] = pr[c] > 0 ? pr[c] + (sq <= 0 && t < pr[c] ? 1 : LEARN * dst.obw[c]) * (t - pr[c]) : t; sa[c] += SALES_AVG * (sq - sa[c]);
