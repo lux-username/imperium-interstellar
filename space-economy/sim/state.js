@@ -481,13 +481,14 @@ function wars(g) {
   }
   // A world declares itself free only when it can expect to get away with it: when the merchant ships lying in its ports, armed, would be more than the
   // empire's navy can master (half the navy, while it is away at a war), or the world buys so little from the stars that a blockade would cost it nothing.
-  // Even then it takes the moment in only some years, the likelier the nearer it has come to the capital's size. Its own daughters go with it, and it keeps
+  // Even then it takes the moment in only some years, the likelier the nearer it has come to the capital's size. Its own daughters go with it while they are
+  // still the smaller: a world that has outgrown its mother makes up its own mind, and does not follow a town a fraction of its size out of the empire. It keeps
   // those ships, half of them armed. No empire lets a world go if it can help it: unless it is already at war, or the rebels are the stronger, it sails to
   // blockade the world, and the blockade decides.
   for (const a of g.open.slice()) {
     const w = W[a], p = P[w.pol]; if (!p || !p.alive || p.cap === a || w.block >= 0 || g.t < p.truce) continue;
     const cap = W[p.cap]; if (g.rng() >= REVOLT * Math.min(1, w.pop / cap.pop)) continue;
-    const kin = [a]; for (let i = 0; i < kin.length; i++) for (const b of g.open) if (W[b].mother === kin[i] && W[b].pol === p.i && b !== p.cap && !kin.includes(b)) kin.push(b);
+    const kin = [a]; for (let i = 0; i < kin.length; i++) for (const b of g.open) if (W[b].mother === kin[i] && W[b].pol === p.i && b !== p.cap && W[b].pop <= W[kin[i]].pop && !kin.includes(b)) kin.push(b);
     let inPort = 0; for (const leg of p.mer.legs) { const ea = kin.includes(leg.a), eb = kin.includes(leg.b); if (ea || eb) inPort += leg.hull * (ea && eb ? 1 : 0.5); }
     const pm = p.mer, sh = pm.H > 0 ? Math.min(0.9, inPort / pm.H) : 0, ships = whole(pm.H * sh), val = pm.H > 0 ? pm.bv * ships / pm.H : 0, cash = pm.cash * sh;
     let bought = 0; for (let k = 0; k < G; k++) bought += w.imp[k] * w.p[k];
