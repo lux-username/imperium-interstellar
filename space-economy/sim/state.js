@@ -6,7 +6,7 @@
 import { G, NS, SECT, gi, si, TPY, DT, RHO, DEPREC, SHIFT, SCALE_EXP, PART, OWN_SHARE, STATE_SPEND, WORK_CAP, BUILD, NEED, COMFORT, PAYLOAD, REACH, FUEL_PER_JUMP, CREW_PER_TON, SHIP_LIFE, LIGHTER, BERTH,
   COLONY_MIN, COLONY_MAX, SITE_SHY, OUTFIT_WAIT, COLONY_HOLD, SUBSIDY_YEARS, SUBSIDY_HULL, DUTY, DEFENCE, DEFENCE_WAR, DEFENCE_PEACE, WARSHIP, WARSHIP_CREW, WARSHIP_ARMS, CORVETTE, LINE, STATION, SHIP_NAMES, SHIP, WORLD, HUNGER_YEARS, HUNGER_WAR, YARD_FIRST, BATTLE_LOSS, SIEGE_RATE, TRUCE_YEARS, REVOLT, AUTARKY, EVENT_RATE , SMALL} from "./data.js";
 import { openWorld, popOf, moneyOf, want, offer, gotQ, gotPay, soldQ, soldRev, keepWorth, learn } from "./econ.js";
-import { newHouse, linkWorlds, routeTo, purse, addShips, whole } from "./trade.js";
+import { newHouse, linkWorlds, routeTo, wayOn, purse, addShips, whole } from "./trade.js";
 
 const FOOD = gi.FOOD, LS = gi.LS, BAS = gi.BAS, MAC = gi.MAC, HVY = gi.HVY, ARM = gi.ARM, HUL = gi.HUL, FUL = gi.FUL, PRT = gi.PRT;
 const PORT = si.PORT, CREW = si.CREW, YARD = si.YARD;
@@ -244,8 +244,9 @@ function worth(g, mw, cw, s, nat, hands = Infinity) {
   const cap = Math.min(cw.nat[nat] || 0, hands * s.prod); if (cap <= 0) return 0;   // (no more than the hands sent could dig)
   const rt = routeTo(g, mw, cw); if (!rt) return 0;
   // what it costs the marine to carry a ton to where it will be sold
-  const mk = marketFor(g, mw, s.o), far = mk === mw ? rt.j : Math.max(1, Math.ceil(g.map.D[cw.i * g.worlds.length + mk.i] / REACH));
-  const haul = shipCost(g, g.pols[mw.pol], rt.d, mk) / (rt.pay * rt.j) * far;
+  // (by the way it will go: to the world the expedition sails from and on by that world's line to the market, at what a ship can carry over the longest jump of it)
+  const mk = marketFor(g, mw, s.o), way = mk === mw ? rt : wayOn(g, mk, mw, rt); if (!way) return 0;
+  const haul = shipCost(g, g.pols[mw.pol], way.d, mk) / way.pay;
   // worth nothing unless the good is dear enough there to pay for making it and carrying it back
   const net = mk.pe[s.o] - 2 * haul; TOLD = net; return net > 0 ? Math.min(cap * net, 0.2 * mk.dem[s.o] * TPY * net / mk.pe[s.o]) : 0;
 }

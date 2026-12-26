@@ -42,6 +42,8 @@ function findRoutes(g) {
   }
   return R;
 }
+// the way a cargo from a new world would go to a market further off than the world it was settled from: to that world, and on by the line it has to the market
+export function wayOn(g, mk, mw, rt) { const r = g.routes.get(mk.i * g.worlds.length + mw.i); return r ? mkRoute(r.j + rt.j, r.P + rt.P, Math.max(r.hop, rt.hop)) : null; }
 // the way from a settled world to an empty one: straight there if it is within a jump, else by way of a port under the same flag
 export function routeTo(g, w, c) {
   const n = g.worlds.length, D = g.map.D, key = w.i * n + c.i; if (g.rtc.has(key)) return g.rtc.get(key);
