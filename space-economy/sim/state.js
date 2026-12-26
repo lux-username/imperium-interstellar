@@ -300,7 +300,10 @@ function plantColony(g, mw, cw, n, kit, scale) {
   cw.mother = mw.i; cw.pol = mw.pol; cw.claimed = false; settle(g, cw); emp.lastCol = g.t;
   // the settlers are hired at the going wage of the capital, or of the world they sail from if that is less
   const hw = g.worlds[emp.cap], w0 = hw.on && hw.wbar > 0 ? Math.min(mw.wbar, hw.wbar) : mw.wbar;
+  // The settlers bring with them what things cost where they sailed from. For a good that is not regularly sold there they go by the capital, where it is:
+  // nobody reckons by a price made once, on a trace of the stuff, in a town that does not deal in it.
   cw.pe.set(mw.pe); cw.pl.set(mw.pl); cw.p.set(mw.p); cw.wbar = w0;
+  if (hw.on && hw !== mw) for (let k = 0; k < G; k++) if (mw.seen[k] <= 0.5 && hw.seen[k] > 0.5) { cw.pe[k] = hw.pe[k]; cw.pl[k] = hw.pl[k]; cw.p[k] = hw.p[k]; }
   const workers = n * PART;
   for (const [id, sh] of kit.lines) { const f = cw.f[si[id]], s = SECT[si[id]]; f.K = sh * workers; f.bv = f.K * (s.kit[0] * mw.pe[MAC] + s.kit[1] * mw.pe[HVY]); f.wage = w0; f.rr = RHO; f.pr = f.pg = id === kit.staple ? told(g, mw, cw, id) : 0; f.sa = 0; f.sold0 = 0; f.big = 0; }
   // the settlers and their purses leave the unemployed of the world they sail from; the empire sends money with them for the first owners and the colony's government
@@ -317,13 +320,13 @@ function plantColony(g, mw, cw, n, kit, scale) {
     f.cash += f.K * w0 * 13 * kw; grant -= f.K * w0 * 13 * kw;
     const q = sec.prod * DT * (sec.scale ? Math.min(1, (Math.max(L, SMALL) / sec.scale) ** SCALE_EXP) : 1) * L; f.sal = q; f.q = q;   // and reckons on selling what it makes until the market says otherwise
   }
-  for (const [id, k, tons] of kit.mat) { const f = cw.f[si[id]]; f.inp[k] += tons * scale; f.pc[k] = mw.pe[k]; }
+  for (const [id, k, tons] of kit.mat) { const f = cw.f[si[id]]; f.inp[k] += tons * scale; f.pc[k] = cw.pe[k]; }
   cw.own.hh.m += 0.5 * grant; cw.st.cash += 0.5 * grant;
   for (const k of [FOOD, BAS]) { cw.st.store[k] = kit.need[k] * scale; cw.st.rate[k] = cw.st.store[k] / TPY; }
   if (cw.lsNeed > 0) {
     // air is sold from the first day at what it costs to make there
     const ls = SECT[si.LIFE], lf = cw.f[si.LIFE]; let cin = 0;
-    for (const [k, a] of ls.ins) { lf.inp[k] = kit.lsIn[k] * scale; lf.pc[k] = mw.pe[k]; cin += a * cw.pe[k]; }
+    for (const [k, a] of ls.ins) { lf.inp[k] = kit.lsIn[k] * scale; lf.pc[k] = cw.pe[k]; cin += a * cw.pe[k]; }
     const eff = Math.min(1, (Math.max(lf.L, SMALL) / ls.scale) ** SCALE_EXP), p = 1.3 * (cin + w0 / (ls.prod * eff * DT)); cw.pe[LS] = p; cw.pl[LS] = p; cw.p[LS] = p; lf.pr = lf.pg = p;
     // the works is run in on the voyage: it lands with two months of air in its tanks, made from its own stores
     let q0 = 4 * lf.q; for (const [k, a] of ls.ins) q0 = Math.min(q0, lf.inp[k] / a);
